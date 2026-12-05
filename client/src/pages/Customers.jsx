@@ -1,0 +1,562 @@
+import { useEffect, useState } from 'react';
+import { Plus, Search, Tags, Edit3, Trash2, FolderPlus, FolderOpen } from 'lucide-react';
+import { api } from '../api/client';
+import Modal from '../components/Modal';
+import { formatDate, todayDateKey } from '../utils/format';
+
+const COLOR_PRESETS = ['#0EA5E9', '#10B981', '#06B6D4', '#2563EB', '#6366F1', '#F59E0B', '#EC4899'];
+
+export default function Customers({ onOpenProject }) {
+  const [customers, setCustomers] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const [custModal, setCustModal] = useState(null);
+  const [custForm, setCustForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    services: [],
+  });
+  const [formError, setFormError] = useState('');
+
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatColor, setNewCatColor] = useState('#0EA5E9');
+  const [catError, setCatError] = useState('');
+
+  // Quick Add Project from Customer
+  const [projModal, setProjModal] = useState(null); // customer
+  const [projForm, setProjForm] = useState({
+    title: '',
+    services: [],
+    total_amount: '',
+    advance_amount: '',
+    notes: '',
+  });
+
+  const load = async () => {
+    try {
+      const [custRows, catRows] = await Promise.all([
+        api.getCustomers({ category_id: categoryFilter, search }),
+        api.getCategories(),
+      ]);
+      setCustomers(custRows);
+      setCategories(catRows);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [categoryFilter, search]);
+
+  const openAddCustomer = () => {
+    setFormError('');
+    setCustForm({
+      name: '',
+      phone: '',
+      email: '',
+      services: categories[0]?.name ? [categories[0].name] : [],
+    });
+    setCustModal({ mode: 'add' });
+  };
+
+  const openEditCustomer = (c) => {
+    setFormError('');
+    setCustForm({
+      name: c.name,
+      phone: c.phone,
+      email: c.email || '',
+      services: c.services?.length ? c.services : c.category_name ? [c.category_name] : [],
+    });
+    setCustModal({ mode: 'edit', customer: c });
+  };
+
+  const toggleCustService = (name) => {
+    setCustForm((prev) => ({
+      ...prev,
+      services: prev.services.includes(name)
+        ? prev.services.filter((s) => s !== name)
+        : [...prev.services, name],
+    }));
+  };
+
+  const saveCustomer = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    try {
+      const primaryCat = categories.find((cat) => cat.name === custForm.services[0]);
+      const payload = {
+        name: custForm.name,
+        phone: custForm.phone,
+        email: custForm.email,
+        category_id: primaryCat?.id || null,
+        services: custForm.services,
+      };
+      if (custModal.mode === 'add') {
+        await api.createCustomer(payload);
+      } else {
+        await api.updateCustomer(custModal.customer.id, payload);
+      }
+      setCustModal(null);
+      await load();
+    } catch (err) {
+      setFormError(err.message);
+    }
+  };
+
+  const deleteCustomer = async (c) => {
+    if (!window.confirm(`Delete customer "${c.name}"? Their projects will also be removed.`)) return;
+    await api.deleteCustomer(c.id);
+    await load();
+  };
+
+  const addCategory = async (e) => {
+    e.preventDefault();
+    setCatError('');
+    try {
+      await api.createCategory({ name: newCatName, color: newCatColor });
+      setNewCatName('');
+      await load();
+    } catch (err) {
+      setCatError(err.message);
+    }
+  };
+
+  const removeCategory = async (cat) => {
+    if (!window.confirm(`Delete category "${cat.name}"?`)) return;
+    await api.deleteCategory(cat.id);
+    if (String(categoryFilter) === String(cat.id)) setCategoryFilter('All');
+    await load();
+  };
+
+  const openCreateProjectForCustomer = (c) => {
+    setFormError('');
+    setProjForm({
+      title: `${c.name} Project`,
+      services: c.services?.length ? c.services : c.category_name ? [c.category_name] : [],
+      total_amount: '',
+      advance_amount: '',
+      notes: '',
+    });
+    setProjModal(c);
+  };
+
+  const toggleProjService = (name) => {
+    setProjForm((prev) => ({
+      ...prev,
+      services: prev.services.includes(name)
+        ? prev.services.filter((s) => s !== name)
+        : [...prev.services, name],
+    }));
+  };
+
+  const submitCustomerProject = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    try {
+      const created = await api.createProject({
+        title: projForm.title,
+        customer_id: projModal.id,
+        stage: 'Planning',
+        services: projForm.services,
+        total_amount: Number(projForm.total_amount) || 0,
+        advance_amount: Number(projForm.advance_amount) || 0,
+        start_date: todayDateKey(),
+        notes: projForm.notes,
+      });
+      setProjModal(null);
+      onOpenProject?.(created.id);
+    } catch (err) {
+      setFormError(err.message);
+    }
+  };
+
+  const getCategoryColor = (name) => {
+    const found = categories.find((cat) => cat.name === name);
+    return found?.color || '#0EA5E9';
+  };
+
+  return (
+    <div className="card panel">
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <div className="search-box">
+            <Search size={15} />
+            <input
+              className="input"
+              placeholder="Search customers..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="select compact"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          >
+            <option value="All">All Categories</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="toolbar-group">
+          <button className="btn btn-secondary" onClick={() => setCatModalOpen(true)}>
+            <Tags size={15} /> Manage Categories
+          </button>
+          <button className="btn btn-primary" onClick={openAddCustomer}>
+            <Plus size={16} /> Add Customer
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="empty-state">Loading customers...</div>
+      ) : customers.length === 0 ? (
+        <div className="empty-state">
+          No customers yet. Mark a lead as &ldquo;Deal Done&rdquo; or click &ldquo;Add Customer&rdquo;.
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Customer Name</th>
+                <th>Phone</th>
+                <th>Email</th>
+                <th>Categories / Work</th>
+                <th>Projects</th>
+                <th>Added</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {customers.map((c) => {
+                const svcList = c.services?.length
+                  ? c.services
+                  : c.category_name
+                    ? [c.category_name]
+                    : [];
+                return (
+                  <tr key={c.id}>
+                    <td style={{ fontWeight: 600 }}>{c.name}</td>
+                    <td>
+                      <a href={`tel:${c.phone}`} className="phone-link">
+                        {c.phone}
+                      </a>
+                    </td>
+                    <td style={{ color: '#475569' }}>{c.email || '—'}</td>
+                    <td>
+                      {svcList.length > 0 ? (
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                          {svcList.map((svc) => {
+                            const col = getCategoryColor(svc);
+                            return (
+                              <span
+                                key={svc}
+                                className="badge"
+                                style={{ background: `${col}18`, color: col }}
+                              >
+                                {svc}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <span className="badge badge-slate">Uncategorized</span>
+                      )}
+                    </td>
+                    <td>
+                      {c.latest_project_id ? (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onOpenProject?.(c.latest_project_id)}
+                          title="Open Project Description"
+                        >
+                          <FolderOpen size={13} /> {c.project_count} Open
+                        </button>
+                      ) : (
+                        <span style={{ color: '#94a3b8' }}>0</span>
+                      )}
+                    </td>
+                    <td style={{ color: '#64748b' }}>{formatDate(c.created_at?.slice(0, 10))}</td>
+                    <td>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          className="btn btn-success btn-sm"
+                          onClick={() => openCreateProjectForCustomer(c)}
+                          title="Start a new project for this customer"
+                        >
+                          <FolderPlus size={13} /> + Project
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => openEditCustomer(c)}
+                          title="Edit customer"
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button
+                          className="btn btn-danger-ghost btn-sm"
+                          onClick={() => deleteCustomer(c)}
+                          title="Delete customer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Add / Edit Customer Modal */}
+      {custModal && (
+        <Modal
+          title={custModal.mode === 'add' ? 'Add Customer' : 'Edit Customer'}
+          onClose={() => setCustModal(null)}
+          footer={
+            <>
+              <button className="btn btn-secondary" onClick={() => setCustModal(null)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" form="customer-form" type="submit">
+                Save Customer
+              </button>
+            </>
+          }
+        >
+          {formError && <div className="error-text">{formError}</div>}
+          <form id="customer-form" onSubmit={saveCustomer}>
+            <div className="form-field">
+              <label className="form-label">Name *</label>
+              <input
+                className="input"
+                required
+                value={custForm.name}
+                onChange={(e) => setCustForm({ ...custForm, name: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label">Phone Number *</label>
+              <input
+                className="input"
+                required
+                value={custForm.phone}
+                onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label">Email</label>
+              <input
+                className="input"
+                type="email"
+                value={custForm.email}
+                onChange={(e) => setCustForm({ ...custForm, email: e.target.value })}
+              />
+            </div>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label className="form-label">Categories / Services (select one or more)</label>
+              <div className="service-pills">
+                {categories.map((cat) => {
+                  const selected = custForm.services.includes(cat.name);
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`service-pill ${selected ? 'selected' : ''}`}
+                      onClick={() => toggleCustService(cat.name)}
+                    >
+                      {selected ? '✓ ' : ''}
+                      {cat.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Quick Create Project from Customer Modal */}
+      {projModal && (
+        <Modal
+          title={`New Project — ${projModal.name}`}
+          onClose={() => setProjModal(null)}
+          footer={
+            <>
+              <button className="btn btn-secondary" onClick={() => setProjModal(null)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" form="cust-proj-form" type="submit">
+                Create & Open Project
+              </button>
+            </>
+          }
+        >
+          {formError && <div className="error-text">{formError}</div>}
+          <form id="cust-proj-form" onSubmit={submitCustomerProject}>
+            <div className="form-field">
+              <label className="form-label">Project Title *</label>
+              <input
+                className="input"
+                required
+                value={projForm.title}
+                onChange={(e) => setProjForm({ ...projForm, title: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label">Work / Services Included</label>
+              <div className="service-pills">
+                {categories.map((cat) => {
+                  const selected = projForm.services.includes(cat.name);
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`service-pill ${selected ? 'selected' : ''}`}
+                      onClick={() => toggleProjService(cat.name)}
+                    >
+                      {selected ? '✓ ' : ''}
+                      {cat.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="form-grid" style={{ marginBottom: 14 }}>
+              <div className="form-field">
+                <label className="form-label">Total Price (₹)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={projForm.total_amount}
+                  onChange={(e) => setProjForm({ ...projForm, total_amount: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Advance Received (₹)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={projForm.advance_amount}
+                  onChange={(e) => setProjForm({ ...projForm, advance_amount: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label className="form-label">Description / Scope</label>
+              <textarea
+                className="textarea"
+                rows={2}
+                placeholder="Details of work to be done..."
+                value={projForm.notes}
+                onChange={(e) => setProjForm({ ...projForm, notes: e.target.value })}
+              />
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Admin Category Manager Modal */}
+      {catModalOpen && (
+        <Modal
+          title="Admin — Customer Categories"
+          onClose={() => setCatModalOpen(false)}
+          footer={
+            <button className="btn btn-secondary" onClick={() => setCatModalOpen(false)}>
+              Done
+            </button>
+          }
+        >
+          {catError && <div className="error-text">{catError}</div>}
+          <form onSubmit={addCategory} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+            <input
+              className="input"
+              required
+              placeholder="New category name (e.g. Mobile App)"
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {COLOR_PRESETS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setNewCatColor(c)}
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    border: newCatColor === c ? '2px solid #0f172a' : '2px solid transparent',
+                    background: c,
+                    cursor: 'pointer',
+                  }}
+                  aria-label={`Color ${c}`}
+                />
+              ))}
+            </div>
+            <button type="submit" className="btn btn-primary">
+              Add
+            </button>
+          </form>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '9px 12px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 9,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span
+                    style={{
+                      width: 11,
+                      height: 11,
+                      borderRadius: '50%',
+                      background: cat.color,
+                    }}
+                  />
+                  <span style={{ fontWeight: 600, fontSize: 13.5 }}>{cat.name}</span>
+                  <span style={{ fontSize: 12, color: '#64748b' }}>
+                    ({cat.customer_count || 0} customers)
+                  </span>
+                </div>
+                <button
+                  className="btn btn-danger-ghost btn-sm"
+                  onClick={() => removeCategory(cat)}
+                  title="Delete category"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

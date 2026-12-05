@@ -1,0 +1,912 @@
+import { supabase } from '../lib/supabase';
+import { currentMonthKey, isFollowUpDueLocal, todayDateKey } from '../utils/format';
+
+function throwIfError(error) {
+  if (error) throw new Error(error.message || 'Database error');
+}
+
+function toIsoFromLocalDateTime(val) {
+  if (!val) return null;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? val : d.toISOString();
+}
+
+function localDateKeyFromIso(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function parseServices(services, fallbackName) {
+  if (Array.isArray(services) && services.length > 0) return services;
+  if (typeof services === 'string') {
+    try {
+      const parsed = JSON.parse(services);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch {
+      // ignore
+    }
+  }
+  return fallbackName ? [fallbackName] : [];
+}
+
+export const api = {
+  async getDashboard(selectedYear) {
+    const year = Number(selectedYear) || new Date().getFullYear();
+    const today = todayDateKey();
+    const monthPrefix = currentMonthKey();
+    const yearPrefix = String(year);
+    const currentYearPrefix = String(new Date().getFullYear());
+
+    const [
+      { data: invoices, error: invErr },
+      { data: expenses, error: expErr },
+      { data: leads, error: leadErr },
+      { count: totalCustomers, error: custErr },
+      { data: projects, error: projErr },
+      { data: walletEntries, error: walErr },
+    ] = await Promise.all([
+      supabase.from('invoices').select('*, projects(title)').order('issue_date', { ascending: false }).order('id', { ascending: false }),
+      supabase.from('expenses').select('*'),
+      supabase.from('leads').select('*').neq('status', 'Deal Done'),
+      supabase.from('customers').select('*', { count: 'exact', head: true }),
+      supabase.from('projects').select('*, customers(name)').order('updated_at', { ascending: false }),
+      supabase.from('wallet_entries').select('amount'),
+    ]);
+
+    throwIfError(invErr || expErr || leadErr || custErr || projErr || walErr);
+
+    const invList = invoices || [];
+    const expList = expenses || [];
+    const leadList = leads || [];
+    const projList = projects || [];
+
+    const earnings = {
+      today: invList
+        .filter((i) => i.issue_date === today)
+        .reduce((s, i) => s + Number(i.total_amount || 0), 0),
+      this_month: invList
+        .filter((i) => String(i.issue_date).startsWith(monthPrefix))
+        .reduce((s, i) => s + Number(i.total_amount || 0), 0),
+      this_year: invList
+        .filter((i) => String(i.issue_date).startsWith(currentYearPrefix))
+        .reduce((s, i) => s + Number(i.total_amount || 0), 0),
+      total: invList.reduce((s, i) => s + Number(i.total_amount || 0), 0),
+    };
+
+    const expenseSummary = {
+      today: expList
+        .filter((e) => e.expense_date === today)
+        .reduce((s, e) => s + Number(e.amount || 0), 0),
+      this_month: expList
+        .filter((e) => String(e.expense_date).startsWith(monthPrefix))
+        .reduce((s, e) => s + Number(e.amount || 0), 0),
+      this_year: expList
+        .filter((e) => String(e.expense_date).startsWith(currentYearPrefix))
+        .reduce((s, e) => s + Number(e.amount || 0), 0),
+      total: expList.reduce((s, e) => s + Number(e.amount || 0), 0),
+    };
+
+    const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthly_series = monthLabels.map((label, idx) => {
+      const mKey = `${yearPrefix}-${String(idx + 1).padStart(2, '0')}`;
+      return {
+        month: idx + 1,
+        label,
+        earnings: invList
+          .filter((i) => String(i.issue_date).startsWith(mKey))
+          .reduce((s, i) => s + Number(i.total_amount || 0), 0),
+        expenses: expList
+          .filter((e) => String(e.expense_date).startsWith(mKey))
+          .reduce((s, e) => s + Number(e.amount || 0), 0),
+      };
+    });
+
+    const due_followups = leadList
+      .filter((l) => isFollowUpDueLocal(l))
+      .sort((a, b) => new Date(a.follow_up_at) - new Date(b.follow_up_at));
+
+    const openLeads = leadList.filter((l) => l.status === 'New' || l.status === 'Follow-up').length;
+    const activeProjects = projList.filter((p) => p.stage !== 'Completed');
+    const completedProjects = projList.filter((p) => p.stage === 'Completed');
+
+    return {
+      year,
+      earnings,
+      expenses: expenseSummary,
+      monthly_series,
+      due_followups,
+      counts: {
+        total_leads: leadList.length,
+        open_leads: openLeads,
+        due_followups: due_followups.length,
+        total_customers: totalCustomers || 0,
+        active_projects: activeProjects.length,
+        completed_projects: completedProjects.length,
+        wallet_total: (walletEntries || []).reduce((s, w) => s + Number(w.amount || 0), 0),
+      },
+      recent_invoices: invList.slice(0, 5).map((i) => ({
+        ...i,
+        project_title: i.projects?.title || null,
+      })),
+      active_projects: activeProjects.slice(0, 5).map((p) => ({
+        ...p,
+        customer_name: p.customers?.name || '',
+      })),
+    };
+  },
+
+  // Leads
+  async getLeads(params = {}) {
+    let q = supabase
+      .from('leads')
+      .select('*')
+      .neq('status', 'Deal Done')
+      .order('created_at', { ascending: false });
+
+    if (params.status && params.status !== 'All') {
+      q = q.eq('status', params.status);
+    }
+
+    const { data, error } = await q;
+    throwIfError(error);
+
+    let rows = (data || []).map((l) => ({
+      ...l,
+      is_followup_due: isFollowUpDueLocal(l),
+    }));
+
+    if (params.date) {
+      rows = rows.filter((l) => localDateKeyFromIso(l.created_at) === params.date);
+    } else if (params.month) {
+      rows = rows.filter((l) => localDateKeyFromIso(l.created_at).startsWith(params.month));
+    }
+
+    if (params.search && params.search.trim()) {
+      const term = params.search.trim().toLowerCase();
+      rows = rows.filter(
+        (l) =>
+          l.name?.toLowerCase().includes(term) ||
+          l.phone?.toLowerCase().includes(term) ||
+          l.email?.toLowerCase().includes(term)
+      );
+    }
+
+    rows.sort((a, b) => {
+      if (a.is_followup_due !== b.is_followup_due) return a.is_followup_due ? -1 : 1;
+      if (a.follow_up_at && b.follow_up_at) {
+        return new Date(a.follow_up_at) - new Date(b.follow_up_at);
+      }
+      if (a.follow_up_at) return -1;
+      if (b.follow_up_at) return 1;
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+
+    return rows;
+  },
+
+  async createLead(body) {
+    if (!body.name?.trim() || !body.phone?.trim()) {
+      throw new Error('Name and phone number are required.');
+    }
+    const followIso = toIsoFromLocalDateTime(body.follow_up_at);
+    const { data, error } = await supabase
+      .from('leads')
+      .insert({
+        name: body.name.trim(),
+        phone: body.phone.trim(),
+        email: (body.email || '').trim(),
+        note: (body.note || '').trim(),
+        status: followIso ? 'Follow-up' : 'New',
+        follow_up_at: followIso,
+        follow_up_note: (body.follow_up_note || '').trim(),
+      })
+      .select()
+      .single();
+    throwIfError(error);
+    return { ...data, is_followup_due: isFollowUpDueLocal(data) };
+  },
+
+  async updateLead(id, body) {
+    if (!body.name?.trim() || !body.phone?.trim()) {
+      throw new Error('Name and phone number are required.');
+    }
+    const updatePayload = {
+      name: body.name.trim(),
+      phone: body.phone.trim(),
+      email: (body.email || '').trim(),
+      note: (body.note || '').trim(),
+    };
+    if (body.status) updatePayload.status = body.status;
+
+    const { data, error } = await supabase
+      .from('leads')
+      .update(updatePayload)
+      .eq('id', id)
+      .select()
+      .single();
+    throwIfError(error);
+    return { ...data, is_followup_due: isFollowUpDueLocal(data) };
+  },
+
+  async scheduleFollowUp(id, body) {
+    let payload;
+    if (body.clear) {
+      payload = { follow_up_at: null, follow_up_note: '', status: 'New' };
+    } else {
+      const followIso = toIsoFromLocalDateTime(body.follow_up_at);
+      if (!followIso) throw new Error('Follow-up date and time are required.');
+      payload = {
+        follow_up_at: followIso,
+        follow_up_note: (body.follow_up_note || '').trim(),
+        status: 'Follow-up',
+      };
+    }
+
+    const { data, error } = await supabase
+      .from('leads')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+    throwIfError(error);
+    return { ...data, is_followup_due: isFollowUpDueLocal(data) };
+  },
+
+  async convertLead(id, body) {
+    const { data: lead, error: leadErr } = await supabase
+      .from('leads')
+      .select('*')
+      .eq('id', id)
+      .single();
+    throwIfError(leadErr);
+    if (!lead) throw new Error('Lead not found.');
+    if (lead.converted_customer_id) throw new Error('Lead is already converted.');
+
+    const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+
+    const { data: customer, error: custErr } = await supabase
+      .from('customers')
+      .insert({
+        name: lead.name,
+        phone: lead.phone,
+        email: lead.email || '',
+        category_id: body.category_id || null,
+        services: cleanServices,
+        lead_id: lead.id,
+      })
+      .select()
+      .single();
+    throwIfError(custErr);
+
+    const { error: updErr } = await supabase
+      .from('leads')
+      .update({
+        status: 'Deal Done',
+        follow_up_at: null,
+        converted_customer_id: customer.id,
+      })
+      .eq('id', lead.id);
+    throwIfError(updErr);
+
+    let project = null;
+    if (body.create_project) {
+      const adv = Math.max(0, Number(body.advance_amount) || 0);
+      const tot = Math.max(0, Number(body.total_amount) || 0);
+      const { data: createdProj, error: projErr } = await supabase
+        .from('projects')
+        .insert({
+          title: body.project_title?.trim() || `${lead.name} Project`,
+          customer_id: customer.id,
+          stage: 'Planning',
+          services: cleanServices,
+          total_amount: tot,
+          advance_amount: adv,
+          advance_date: adv > 0 ? todayDateKey() : null,
+          advance_note: (body.advance_note || '').trim(),
+          start_date: todayDateKey(),
+          notes: lead.note || '',
+        })
+        .select()
+        .single();
+      throwIfError(projErr);
+      project = createdProj;
+    }
+
+    return { customer, project };
+  },
+
+  async deleteLead(id) {
+    const { error } = await supabase.from('leads').delete().eq('id', id);
+    throwIfError(error);
+    return { success: true };
+  },
+
+  // Customers & Categories
+  async getCategories() {
+    const [{ data: cats, error: catErr }, { data: custs, error: custErr }] = await Promise.all([
+      supabase.from('customer_categories').select('*').order('name', { ascending: true }),
+      supabase.from('customers').select('id, category_id, services'),
+    ]);
+    throwIfError(catErr || custErr);
+
+    return (cats || []).map((cat) => {
+      const count = (custs || []).filter((c) => {
+        const svcs = parseServices(c.services);
+        return c.category_id === cat.id || svcs.includes(cat.name);
+      }).length;
+      return { ...cat, customer_count: count };
+    });
+  },
+
+  async createCategory(body) {
+    if (!body.name?.trim()) throw new Error('Category name is required.');
+    const { data, error } = await supabase
+      .from('customer_categories')
+      .insert({ name: body.name.trim(), color: body.color || '#0EA5E9' })
+      .select()
+      .single();
+    throwIfError(error);
+    return { ...data, customer_count: 0 };
+  },
+
+  async deleteCategory(id) {
+    const { error } = await supabase.from('customer_categories').delete().eq('id', id);
+    throwIfError(error);
+    return { success: true };
+  },
+
+  async getCustomers(params = {}) {
+    const [{ data: custs, error: cErr }, { data: projs, error: pErr }] = await Promise.all([
+      supabase
+        .from('customers')
+        .select('*, customer_categories(name, color)')
+        .order('created_at', { ascending: false }),
+      supabase.from('projects').select('id, customer_id').order('id', { ascending: false }),
+    ]);
+    throwIfError(cErr || pErr);
+
+    let rows = (custs || []).map((c) => {
+      const custProjects = (projs || []).filter((p) => p.customer_id === c.id);
+      const catName = c.customer_categories?.name || null;
+      return {
+        ...c,
+        category_name: catName,
+        category_color: c.customer_categories?.color || null,
+        services: parseServices(c.services, catName),
+        project_count: custProjects.length,
+        latest_project_id: custProjects[0]?.id || null,
+      };
+    });
+
+    if (params.category_id && params.category_id !== 'All') {
+      const catId = Number(params.category_id);
+      const { data: catRow } = await supabase
+        .from('customer_categories')
+        .select('name')
+        .eq('id', catId)
+        .maybeSingle();
+      rows = rows.filter(
+        (c) => c.category_id === catId || (catRow && c.services.includes(catRow.name))
+      );
+    }
+
+    if (params.search && params.search.trim()) {
+      const term = params.search.trim().toLowerCase();
+      rows = rows.filter(
+        (c) =>
+          c.name?.toLowerCase().includes(term) ||
+          c.phone?.toLowerCase().includes(term) ||
+          c.email?.toLowerCase().includes(term)
+      );
+    }
+
+    return rows;
+  },
+
+  async createCustomer(body) {
+    if (!body.name?.trim() || !body.phone?.trim()) {
+      throw new Error('Customer name and phone are required.');
+    }
+    const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+    const { data, error } = await supabase
+      .from('customers')
+      .insert({
+        name: body.name.trim(),
+        phone: body.phone.trim(),
+        email: (body.email || '').trim(),
+        category_id: body.category_id || null,
+        services: cleanServices,
+      })
+      .select()
+      .single();
+    throwIfError(error);
+    return { ...data, services: cleanServices, project_count: 0 };
+  },
+
+  async updateCustomer(id, body) {
+    if (!body.name?.trim() || !body.phone?.trim()) {
+      throw new Error('Customer name and phone are required.');
+    }
+    const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+    const { data, error } = await supabase
+      .from('customers')
+      .update({
+        name: body.name.trim(),
+        phone: body.phone.trim(),
+        email: (body.email || '').trim(),
+        category_id: body.category_id || null,
+        services: cleanServices,
+      })
+      .eq('id', id)
+      .select()
+      .single();
+    throwIfError(error);
+    return { ...data, services: cleanServices };
+  },
+
+  async deleteCustomer(id) {
+    const { error } = await supabase.from('customers').delete().eq('id', id);
+    throwIfError(error);
+    return { success: true };
+  },
+
+  // Projects
+  async getProjects(params = {}) {
+    const [{ data: projs, error: pErr }, { data: invs, error: iErr }] = await Promise.all([
+      supabase
+        .from('projects')
+        .select('*, customers(name, phone, email, services, customer_categories(name, color))')
+        .order('updated_at', { ascending: false })
+        .order('id', { ascending: false }),
+      supabase.from('invoices').select('id, project_id, invoice_number').order('id', { ascending: false }),
+    ]);
+    throwIfError(pErr || iErr);
+
+    let rows = (projs || []).map((p) => {
+      const cust = p.customers || {};
+      const custCat = cust.customer_categories?.name || null;
+      const svcs = parseServices(p.services);
+      const fallbackSvcs = parseServices(cust.services, custCat);
+      const latestInv = (invs || []).find((i) => i.project_id === p.id);
+      return {
+        ...p,
+        customer_name: cust.name || '',
+        customer_phone: cust.phone || '',
+        customer_email: cust.email || '',
+        category_name: custCat,
+        services: svcs.length ? svcs : fallbackSvcs,
+        latest_invoice_id: latestInv?.id || null,
+        latest_invoice_number: latestInv?.invoice_number || null,
+      };
+    });
+
+    if (params.stage && params.stage !== 'All') {
+      rows = rows.filter((p) => p.stage === params.stage);
+    }
+    if (params.customer_id) {
+      rows = rows.filter((p) => Number(p.customer_id) === Number(params.customer_id));
+    }
+    if (params.search && params.search.trim()) {
+      const term = params.search.trim().toLowerCase();
+      rows = rows.filter(
+        (p) =>
+          p.title?.toLowerCase().includes(term) ||
+          p.customer_name?.toLowerCase().includes(term)
+      );
+    }
+
+    return rows;
+  },
+
+  async getProject(id) {
+    const [{ data: p, error: pErr }, { data: invoices, error: iErr }] = await Promise.all([
+      supabase
+        .from('projects')
+        .select('*, customers(name, phone, email, services, customer_categories(name, color))')
+        .eq('id', id)
+        .single(),
+      supabase
+        .from('invoices')
+        .select('*')
+        .eq('project_id', id)
+        .order('issue_date', { ascending: false })
+        .order('id', { ascending: false }),
+    ]);
+    throwIfError(pErr || iErr);
+
+    const cust = p.customers || {};
+    const custCat = cust.customer_categories?.name || null;
+    const svcs = parseServices(p.services);
+    const fallbackSvcs = parseServices(cust.services, custCat);
+
+    return {
+      ...p,
+      customer_name: cust.name || '',
+      customer_phone: cust.phone || '',
+      customer_email: cust.email || '',
+      category_name: custCat,
+      services: svcs.length ? svcs : fallbackSvcs,
+      invoices: invoices || [],
+    };
+  },
+
+  async createProject(body) {
+    if (!body.title?.trim() || !body.customer_id) {
+      throw new Error('Project title and customer are required.');
+    }
+    const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+    const adv = Math.max(0, Number(body.advance_amount) || 0);
+    const tot = Math.max(0, Number(body.total_amount) || 0);
+
+    const { data, error } = await supabase
+      .from('projects')
+      .insert({
+        title: body.title.trim(),
+        customer_id: Number(body.customer_id),
+        stage: body.stage || 'Planning',
+        services: cleanServices,
+        total_amount: tot,
+        advance_amount: adv,
+        advance_date: body.advance_date || (adv > 0 ? todayDateKey() : null),
+        advance_note: (body.advance_note || '').trim(),
+        start_date: body.start_date || todayDateKey(),
+        notes: (body.notes || '').trim(),
+      })
+      .select()
+      .single();
+    throwIfError(error);
+    return data;
+  },
+
+  async updateProject(id, body) {
+    if (!body.title?.trim() || !body.customer_id) {
+      throw new Error('Project title and customer are required.');
+    }
+    const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+    const adv = Math.max(0, Number(body.advance_amount) || 0);
+    const tot = Math.max(0, Number(body.total_amount) || 0);
+
+    const { data, error } = await supabase
+      .from('projects')
+      .update({
+        title: body.title.trim(),
+        customer_id: Number(body.customer_id),
+        stage: body.stage || 'Planning',
+        services: cleanServices,
+        total_amount: tot,
+        advance_amount: adv,
+        advance_date: body.advance_date || null,
+        advance_note: (body.advance_note || '').trim(),
+        start_date: body.start_date || null,
+        notes: (body.notes || '').trim(),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+    throwIfError(error);
+    return { ...data, services: cleanServices };
+  },
+
+  async updateProjectStage(id, stage) {
+    const { data, error } = await supabase
+      .from('projects')
+      .update({ stage })
+      .eq('id', id)
+      .select('*, customers(name, phone, email, services, customer_categories(name, color))')
+      .single();
+    throwIfError(error);
+
+    const cust = data.customers || {};
+    const custCat = cust.customer_categories?.name || null;
+    const svcs = parseServices(data.services);
+    const fallbackSvcs = parseServices(cust.services, custCat);
+
+    const { data: invs } = await supabase
+      .from('invoices')
+      .select('id, invoice_number')
+      .eq('project_id', id)
+      .order('id', { ascending: false })
+      .limit(1);
+
+    return {
+      ...data,
+      customer_name: cust.name || '',
+      customer_phone: cust.phone || '',
+      customer_email: cust.email || '',
+      category_name: custCat,
+      services: svcs.length ? svcs : fallbackSvcs,
+      latest_invoice_id: invs?.[0]?.id || null,
+      latest_invoice_number: invs?.[0]?.invoice_number || null,
+    };
+  },
+
+  async deleteProject(id) {
+    const { error } = await supabase.from('projects').delete().eq('id', id);
+    throwIfError(error);
+    return { success: true };
+  },
+
+  // Invoices
+  async getNextInvoiceNumber() {
+    const year = new Date().getFullYear();
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('id')
+      .order('id', { ascending: false })
+      .limit(1);
+    throwIfError(error);
+    const maxId = data?.[0]?.id || 0;
+    return { invoice_number: `TD-${year}-${String(maxId + 1).padStart(3, '0')}` };
+  },
+
+  async getInvoices() {
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('*, projects(title)')
+      .order('issue_date', { ascending: false })
+      .order('id', { ascending: false });
+    throwIfError(error);
+    return (data || []).map((i) => ({ ...i, project_title: i.projects?.title || null }));
+  },
+
+  async getInvoice(id) {
+    const [{ data: inv, error: iErr }, { data: items, error: itErr }] = await Promise.all([
+      supabase.from('invoices').select('*, projects(title)').eq('id', id).single(),
+      supabase.from('invoice_items').select('*').eq('invoice_id', id).order('id', { ascending: true }),
+    ]);
+    throwIfError(iErr || itErr);
+    return {
+      ...inv,
+      project_title: inv.projects?.title || null,
+      items: items || [],
+    };
+  },
+
+  async createInvoice(body) {
+    if (!body.invoice_number?.trim() || !body.customer_name?.trim() || !body.issue_date) {
+      throw new Error('Invoice number, customer name, and issue date are required.');
+    }
+    const sanitizedItems = (body.items || []).map((item) => {
+      const qty = Math.max(0, Number(item.quantity) || 1);
+      const rate = Math.max(0, Number(item.rate) || 0);
+      return {
+        description: String(item.description || 'Service').trim(),
+        quantity: qty,
+        rate,
+        amount: Number((qty * rate).toFixed(2)),
+      };
+    });
+    if (sanitizedItems.length === 0) throw new Error('At least one invoice item is required.');
+
+    const subtotal = Number(sanitizedItems.reduce((s, i) => s + i.amount, 0).toFixed(2));
+    const taxPct = Math.max(0, Number(body.tax_percent) || 0);
+    const discount = Math.max(0, Number(body.discount) || 0);
+    const advancePaid = Math.max(0, Number(body.advance_paid) || 0);
+    const taxable = Math.max(0, subtotal - discount);
+    const totalAmount = Number((taxable + (taxable * taxPct) / 100).toFixed(2));
+
+    const { data: inv, error: invErr } = await supabase
+      .from('invoices')
+      .insert({
+        invoice_number: body.invoice_number.trim(),
+        project_id: body.project_id || null,
+        customer_id: body.customer_id || null,
+        customer_name: body.customer_name.trim(),
+        customer_email: (body.customer_email || '').trim(),
+        customer_phone: (body.customer_phone || '').trim(),
+        issue_date: body.issue_date,
+        subtotal,
+        tax_percent: taxPct,
+        discount,
+        advance_paid: advancePaid,
+        total_amount: totalAmount,
+        status: body.status === 'Pending' ? 'Pending' : 'Paid',
+        notes: (body.notes || '').trim(),
+      })
+      .select('*, projects(title)')
+      .single();
+    throwIfError(invErr);
+
+    const { data: createdItems, error: itemsErr } = await supabase
+      .from('invoice_items')
+      .insert(sanitizedItems.map((it) => ({ ...it, invoice_id: inv.id })))
+      .select();
+    throwIfError(itemsErr);
+
+    return {
+      ...inv,
+      project_title: inv.projects?.title || null,
+      items: createdItems || [],
+    };
+  },
+
+  async updateInvoiceStatus(id, status) {
+    const nextStatus = status === 'Pending' ? 'Pending' : 'Paid';
+    const { data, error } = await supabase
+      .from('invoices')
+      .update({ status: nextStatus })
+      .eq('id', id)
+      .select()
+      .single();
+    throwIfError(error);
+    return data;
+  },
+
+  // Wallet
+  async getWallet(params = {}) {
+    const month = params.month || currentMonthKey();
+    const [{ data: partners, error: pErr }, { data: allEntries, error: eErr }] = await Promise.all([
+      supabase.from('partners').select('*').order('id', { ascending: true }),
+      supabase
+        .from('wallet_entries')
+        .select('*, partners(name)')
+        .order('entry_date', { ascending: false })
+        .order('id', { ascending: false }),
+    ]);
+    throwIfError(pErr || eErr);
+
+    const all = (allEntries || []).map((e) => ({
+      ...e,
+      partner_name: e.partners?.name || '',
+    }));
+
+    const partnerSummaries = (partners || []).map((p) => {
+      const pEntries = all.filter((e) => e.partner_id === p.id);
+      return {
+        ...p,
+        total_added: pEntries.reduce((s, e) => s + Number(e.amount || 0), 0),
+        month_added: pEntries
+          .filter((e) => e.entry_month === month)
+          .reduce((s, e) => s + Number(e.amount || 0), 0),
+      };
+    });
+
+    let filtered = all;
+    if (params.month && params.month !== 'All') {
+      filtered = filtered.filter((e) => e.entry_month === params.month);
+    }
+    if (params.partner_id && params.partner_id !== 'All') {
+      filtered = filtered.filter((e) => Number(e.partner_id) === Number(params.partner_id));
+    }
+
+    return {
+      partners: partnerSummaries,
+      entries: filtered,
+      totals: {
+        total_wallet: all.reduce((s, e) => s + Number(e.amount || 0), 0),
+        selected_month_total: all
+          .filter((e) => e.entry_month === month)
+          .reduce((s, e) => s + Number(e.amount || 0), 0),
+      },
+      selected_month: month,
+    };
+  },
+
+  async renamePartner(id, name) {
+    if (!name?.trim()) throw new Error('Partner name is required.');
+    const { data, error } = await supabase
+      .from('partners')
+      .update({ name: name.trim() })
+      .eq('id', id)
+      .select()
+      .single();
+    throwIfError(error);
+    return data;
+  },
+
+  async addWalletEntry(body) {
+    const amt = Number(body.amount);
+    if (!body.partner_id || !amt || amt <= 0) {
+      throw new Error('Partner and positive amount are required.');
+    }
+    const dateStr = body.entry_date || todayDateKey();
+    const monthStr = body.entry_month || dateStr.slice(0, 7);
+    const { data, error } = await supabase
+      .from('wallet_entries')
+      .insert({
+        partner_id: Number(body.partner_id),
+        amount: amt,
+        entry_month: monthStr,
+        entry_date: dateStr,
+        note: (body.note || '').trim(),
+      })
+      .select()
+      .single();
+    throwIfError(error);
+    return data;
+  },
+
+  async deleteWalletEntry(id) {
+    const { error } = await supabase.from('wallet_entries').delete().eq('id', id);
+    throwIfError(error);
+    return { success: true };
+  },
+
+  // Expenses
+  async getExpenses(params = {}) {
+    const { data, error } = await supabase
+      .from('expenses')
+      .select('*')
+      .order('expense_date', { ascending: false })
+      .order('id', { ascending: false });
+    throwIfError(error);
+
+    const all = data || [];
+    const today = todayDateKey();
+    const monthPrefix = currentMonthKey();
+    const yearPrefix = String(new Date().getFullYear());
+
+    const summary = {
+      today_total: all
+        .filter((e) => e.expense_date === today)
+        .reduce((s, e) => s + Number(e.amount || 0), 0),
+      month_total: all
+        .filter((e) => String(e.expense_date).startsWith(monthPrefix))
+        .reduce((s, e) => s + Number(e.amount || 0), 0),
+      year_total: all
+        .filter((e) => String(e.expense_date).startsWith(yearPrefix))
+        .reduce((s, e) => s + Number(e.amount || 0), 0),
+      all_time_total: all.reduce((s, e) => s + Number(e.amount || 0), 0),
+    };
+
+    let filtered = all;
+    if (params.month && params.month !== 'All') {
+      filtered = filtered.filter((e) => String(e.expense_date).startsWith(params.month));
+    }
+    if (params.category && params.category !== 'All') {
+      filtered = filtered.filter((e) => e.category === params.category);
+    }
+
+    return { expenses: filtered, summary };
+  },
+
+  async createExpense(body) {
+    const amt = Number(body.amount);
+    if (!body.title?.trim() || !amt || amt <= 0) {
+      throw new Error('Expense title and positive amount are required.');
+    }
+    const { data, error } = await supabase
+      .from('expenses')
+      .insert({
+        title: body.title.trim(),
+        category: (body.category || 'General').trim(),
+        amount: amt,
+        expense_date: body.expense_date || todayDateKey(),
+        note: (body.note || '').trim(),
+      })
+      .select()
+      .single();
+    throwIfError(error);
+    return data;
+  },
+
+  async updateExpense(id, body) {
+    const amt = Number(body.amount);
+    if (!body.title?.trim() || !amt || amt <= 0) {
+      throw new Error('Expense title and positive amount are required.');
+    }
+    const { data, error } = await supabase
+      .from('expenses')
+      .update({
+        title: body.title.trim(),
+        category: (body.category || 'General').trim(),
+        amount: amt,
+        expense_date: body.expense_date,
+        note: (body.note || '').trim(),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+    throwIfError(error);
+    return data;
+  },
+
+  async deleteExpense(id) {
+    const { error } = await supabase.from('expenses').delete().eq('id', id);
+    throwIfError(error);
+    return { success: true };
+  },
+};
