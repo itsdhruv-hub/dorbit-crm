@@ -121,6 +121,11 @@ CREATE TRIGGER trg_projects_updated_at
   BEFORE UPDATE ON public.projects
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+-- Grant schema, table, and sequence access to authenticated users
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
 -- Enable Row Level Security & allow authenticated CRM users
 DO $$
 DECLARE
