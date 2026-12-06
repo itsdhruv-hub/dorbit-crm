@@ -20,16 +20,49 @@ function localDateKeyFromIso(isoStr) {
 }
 
 function parseServices(services, fallbackName) {
-  if (Array.isArray(services) && services.length > 0) return services;
-  if (typeof services === 'string') {
+  let list = [];
+  if (Array.isArray(services) && services.length > 0) {
+    list = services;
+  } else if (typeof services === 'string') {
     try {
       const parsed = JSON.parse(services);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) list = parsed;
     } catch {
       // ignore
     }
   }
+  const names = list
+    .map((item) => (typeof item === 'string' ? item : item?.name))
+    .filter(Boolean);
+  if (names.length > 0) return names;
   return fallbackName ? [fallbackName] : [];
+}
+
+function parseExtraServices(services) {
+  let list = [];
+  if (Array.isArray(services)) list = services;
+  else if (typeof services === 'string') {
+    try {
+      const parsed = JSON.parse(services);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      // ignore
+    }
+  }
+  return list
+    .filter((item) => item && typeof item === 'object' && item.name)
+    .map((item) => ({ name: String(item.name), price: Number(item.price) || 0 }));
+}
+
+function serializeProjectServices(services = [], extraServices = []) {
+  const extraNames = new Set(extraServices.map((e) => e.name));
+  const baseNames = (Array.isArray(services) ? services : [])
+    .map((s) => (typeof s === 'string' ? s : s?.name))
+    .filter((n) => n && !extraNames.has(n));
+  const extras = (Array.isArray(extraServices) ? extraServices : [])
+    .filter((e) => e?.name?.trim())
+    .map((e) => ({ name: e.name.trim(), price: Math.max(0, Number(e.price) || 0) }));
+  return [...baseNames, ...extras];
 }
 
 export const api = {
@@ -478,6 +511,7 @@ export const api = {
         customer_email: cust.email || '',
         category_name: custCat,
         services: svcs.length ? svcs : fallbackSvcs,
+        extra_services: parseExtraServices(p.services),
         latest_invoice_id: latestInv?.id || null,
         latest_invoice_number: latestInv?.invoice_number || null,
       };
@@ -529,6 +563,7 @@ export const api = {
       customer_email: cust.email || '',
       category_name: custCat,
       services: svcs.length ? svcs : fallbackSvcs,
+      extra_services: parseExtraServices(p.services),
       invoices: invoices || [],
     };
   },
@@ -537,7 +572,7 @@ export const api = {
     if (!body.title?.trim() || !body.customer_id) {
       throw new Error('Project title and customer are required.');
     }
-    const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+    const serializedServices = serializeProjectServices(body.services, body.extra_services);
     const adv = Math.max(0, Number(body.advance_amount) || 0);
     const tot = Math.max(0, Number(body.total_amount) || 0);
 
@@ -547,7 +582,7 @@ export const api = {
         title: body.title.trim(),
         customer_id: Number(body.customer_id),
         stage: body.stage || 'Planning',
-        services: cleanServices,
+        services: serializedServices,
         total_amount: tot,
         advance_amount: adv,
         advance_date: body.advance_date || (adv > 0 ? todayDateKey() : null),
@@ -565,7 +600,7 @@ export const api = {
     if (!body.title?.trim() || !body.customer_id) {
       throw new Error('Project title and customer are required.');
     }
-    const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+    const serializedServices = serializeProjectServices(body.services, body.extra_services);
     const adv = Math.max(0, Number(body.advance_amount) || 0);
     const tot = Math.max(0, Number(body.total_amount) || 0);
 
@@ -575,7 +610,7 @@ export const api = {
         title: body.title.trim(),
         customer_id: Number(body.customer_id),
         stage: body.stage || 'Planning',
-        services: cleanServices,
+        services: serializedServices,
         total_amount: tot,
         advance_amount: adv,
         advance_date: body.advance_date || null,
@@ -587,7 +622,11 @@ export const api = {
       .select()
       .single();
     throwIfError(error);
-    return { ...data, services: cleanServices };
+    return {
+      ...data,
+      services: parseServices(data.services),
+      extra_services: parseExtraServices(data.services),
+    };
   },
 
   async updateProjectStage(id, stage) {
@@ -618,6 +657,7 @@ export const api = {
       customer_email: cust.email || '',
       category_name: custCat,
       services: svcs.length ? svcs : fallbackSvcs,
+      extra_services: parseExtraServices(data.services),
       latest_invoice_id: invs?.[0]?.id || null,
       latest_invoice_number: invs?.[0]?.invoice_number || null,
     };

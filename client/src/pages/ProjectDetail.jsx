@@ -17,6 +17,7 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
     title: '',
     stage: 'Planning',
     services: [],
+    extra_services: [],
     start_date: '',
     total_amount: '',
     advance_amount: '',
@@ -25,6 +26,7 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
     notes: '',
   });
   const [otherService, setOtherService] = useState('');
+  const [otherPrice, setOtherPrice] = useState('');
 
   const load = async () => {
     try {
@@ -32,10 +34,13 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
       const [proj, cats] = await Promise.all([api.getProject(projectId), api.getCategories()]);
       setProject(proj);
       setCategories(cats);
+      const extraSvcs = proj.extra_services || [];
+      const extraNames = new Set(extraSvcs.map((e) => e.name));
       setForm({
         title: proj.title || '',
         stage: proj.stage || 'Planning',
-        services: proj.services || [],
+        services: (proj.services || []).filter((s) => !extraNames.has(s)),
+        extra_services: extraSvcs,
         start_date: proj.start_date || todayDateKey(),
         total_amount: proj.total_amount ? String(proj.total_amount) : '',
         advance_amount: proj.advance_amount ? String(proj.advance_amount) : '',
@@ -66,11 +71,30 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
   const addOtherService = () => {
     const trimmed = otherService.trim();
     if (!trimmed) return;
-    setForm((prev) => ({
-      ...prev,
-      services: prev.services.includes(trimmed) ? prev.services : [...prev.services, trimmed],
-    }));
+    const priceNum = Math.max(0, Number(otherPrice) || 0);
+    setForm((prev) => {
+      const nextTotal = (Number(prev.total_amount) || 0) + priceNum;
+      return {
+        ...prev,
+        extra_services: [...prev.extra_services, { name: trimmed, price: priceNum }],
+        total_amount: nextTotal > 0 ? String(nextTotal) : prev.total_amount,
+      };
+    });
     setOtherService('');
+    setOtherPrice('');
+  };
+
+  const removeExtraService = (idx) => {
+    setForm((prev) => {
+      const target = prev.extra_services[idx];
+      const nextExtras = prev.extra_services.filter((_, i) => i !== idx);
+      const nextTotal = Math.max(0, (Number(prev.total_amount) || 0) - (Number(target?.price) || 0));
+      return {
+        ...prev,
+        extra_services: nextExtras,
+        total_amount: nextTotal > 0 ? String(nextTotal) : '',
+      };
+    });
   };
 
   const handleSave = async (e) => {
@@ -84,6 +108,7 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
         customer_id: project.customer_id,
         stage: form.stage,
         services: form.services,
+        extra_services: form.extra_services,
         total_amount: Number(form.total_amount) || 0,
         advance_amount: Number(form.advance_amount) || 0,
         advance_date: form.advance_date || (Number(form.advance_amount) > 0 ? todayDateKey() : null),
@@ -123,6 +148,8 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
                 onOpenInvoice({
                   ...project,
                   ...form,
+                  services: [...form.services, ...form.extra_services.map((e) => e.name)],
+                  extra_services: form.extra_services,
                   total_amount: totalNum,
                   advance_amount: advNum,
                 })
@@ -208,26 +235,42 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
                   </button>
                 );
               })}
-              {form.services
-                .filter((svc) => !categories.some((cat) => cat.name === svc))
-                .map((customSvc) => (
-                  <button
-                    key={customSvc}
-                    type="button"
-                    className="service-pill selected"
-                    onClick={() => toggleService(customSvc)}
-                    title="Click to remove"
-                  >
-                    ✓ {customSvc}
-                  </button>
-                ))}
+              {form.extra_services.map((extra, idx) => (
+                <button
+                  key={`${extra.name}-${idx}`}
+                  type="button"
+                  className="service-pill selected"
+                  onClick={() => removeExtraService(idx)}
+                  title="Click to remove extra service"
+                >
+                  ✓ {extra.name}
+                  {extra.price > 0 ? ` (${formatCurrency(extra.price)})` : ''} ×
+                </button>
+              ))}
             </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, maxWidth: 380 }}>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
               <input
                 className="input"
-                placeholder="Add other service (e.g. Hosting, Extra Page)..."
+                style={{ flex: '1 1 200px' }}
+                placeholder="Other service (e.g. Hosting, Extra Page)..."
                 value={otherService}
                 onChange={(e) => setOtherService(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addOtherService();
+                  }
+                }}
+              />
+              <input
+                className="input"
+                type="number"
+                min="0"
+                step="0.01"
+                style={{ width: 120 }}
+                placeholder="Price (₹)"
+                value={otherPrice}
+                onChange={(e) => setOtherPrice(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();

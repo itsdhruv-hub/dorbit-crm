@@ -26,11 +26,13 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
 
   const [projModal, setProjModal] = useState(false);
   const [otherNewService, setOtherNewService] = useState('');
+  const [otherNewPrice, setOtherNewPrice] = useState('');
   const [projForm, setProjForm] = useState({
     title: '',
     customer_id: '',
     stage: 'Planning',
     services: [],
+    extra_services: [],
     total_amount: '',
     advance_amount: '',
     start_date: todayDateKey(),
@@ -80,12 +82,14 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
   const openAddProject = () => {
     setFormError('');
     setOtherNewService('');
+    setOtherNewPrice('');
     const firstCust = customers[0];
     setProjForm({
       title: '',
       customer_id: firstCust?.id ? String(firstCust.id) : '',
       stage: 'Planning',
       services: firstCust?.services || [],
+      extra_services: [],
       total_amount: '',
       advance_amount: '',
       start_date: todayDateKey(),
@@ -97,11 +101,29 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
   const addOtherNewProjService = () => {
     const trimmed = otherNewService.trim();
     if (!trimmed) return;
-    setProjForm((prev) => ({
-      ...prev,
-      services: prev.services.includes(trimmed) ? prev.services : [...prev.services, trimmed],
-    }));
+    const priceNum = Math.max(0, Number(otherNewPrice) || 0);
+    setProjForm((prev) => {
+      const nextTotal = (Number(prev.total_amount) || 0) + priceNum;
+      return {
+        ...prev,
+        extra_services: [...prev.extra_services, { name: trimmed, price: priceNum }],
+        total_amount: nextTotal > 0 ? String(nextTotal) : prev.total_amount,
+      };
+    });
     setOtherNewService('');
+    setOtherNewPrice('');
+  };
+
+  const removeNewExtraService = (idx) => {
+    setProjForm((prev) => {
+      const target = prev.extra_services[idx];
+      const nextTotal = Math.max(0, (Number(prev.total_amount) || 0) - (Number(target?.price) || 0));
+      return {
+        ...prev,
+        extra_services: prev.extra_services.filter((_, i) => i !== idx),
+        total_amount: nextTotal > 0 ? String(nextTotal) : '',
+      };
+    });
   };
 
   const toggleNewProjService = (name) => {
@@ -149,21 +171,37 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
     setInvError('');
     try {
       const { invoice_number } = await api.getNextInvoiceNumber();
-      const svcs = project.services?.length ? project.services : [];
+      const extraSvcs = project.extra_services || [];
+      const extraNames = new Set(extraSvcs.map((e) => e.name));
+      const baseSvcs = (project.services || []).filter((s) => !extraNames.has(s));
       const projectTotal = Number(project.total_amount) || 0;
+      const extraTotal = extraSvcs.reduce((sum, e) => sum + (Number(e.price) || 0), 0);
+      const baseTotal = Math.max(0, projectTotal - extraTotal);
 
-      let defaultItems;
-      if (projectTotal > 0) {
-        const label = svcs.length ? `${project.title} (${svcs.join(' + ')})` : project.title;
-        defaultItems = [{ description: label, quantity: 1, rate: projectTotal }];
-      } else if (svcs.length > 0) {
-        defaultItems = svcs.map((svc) => ({
-          description: `${svc} — ${project.title}`,
+      const defaultItems = [];
+      if (baseTotal > 0 || extraSvcs.length === 0) {
+        const label = baseSvcs.length
+          ? `${project.title} (${baseSvcs.join(' + ')})`
+          : project.title;
+        defaultItems.push({
+          description: label,
+          quantity: 1,
+          rate: baseTotal > 0 ? baseTotal : '',
+        });
+      } else if (baseSvcs.length > 0) {
+        defaultItems.push({
+          description: `${project.title} (${baseSvcs.join(' + ')})`,
           quantity: 1,
           rate: '',
-        }));
-      } else {
-        defaultItems = [{ description: project.title, quantity: 1, rate: '' }];
+        });
+      }
+
+      for (const extra of extraSvcs) {
+        defaultItems.push({
+          description: extra.name,
+          quantity: 1,
+          rate: Number(extra.price) > 0 ? Number(extra.price) : '',
+        });
       }
 
       setInvForm({
@@ -525,25 +563,41 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                     </button>
                   );
                 })}
-                {projForm.services
-                  .filter((svc) => !categories.some((cat) => cat.name === svc))
-                  .map((customSvc) => (
-                    <button
-                      key={customSvc}
-                      type="button"
-                      className="service-pill selected"
-                      onClick={() => toggleNewProjService(customSvc)}
-                    >
-                      ✓ {customSvc}
-                    </button>
-                  ))}
+                {projForm.extra_services.map((extra, idx) => (
+                  <button
+                    key={`${extra.name}-${idx}`}
+                    type="button"
+                    className="service-pill selected"
+                    onClick={() => removeNewExtraService(idx)}
+                  >
+                    ✓ {extra.name}
+                    {extra.price > 0 ? ` (${formatCurrency(extra.price)})` : ''} ×
+                  </button>
+                ))}
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <input
                   className="input"
-                  placeholder="Add other service (e.g. Hosting)..."
+                  style={{ flex: 1 }}
+                  placeholder="Other service (e.g. Hosting)..."
                   value={otherNewService}
                   onChange={(e) => setOtherNewService(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addOtherNewProjService();
+                    }
+                  }}
+                />
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  style={{ width: 110 }}
+                  placeholder="Price (₹)"
+                  value={otherNewPrice}
+                  onChange={(e) => setOtherNewPrice(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
