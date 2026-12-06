@@ -24,6 +24,7 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
     advance_note: '',
     notes: '',
   });
+  const [otherService, setOtherService] = useState('');
 
   const load = async () => {
     try {
@@ -60,6 +61,16 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
         ? prev.services.filter((s) => s !== name)
         : [...prev.services, name],
     }));
+  };
+
+  const addOtherService = () => {
+    const trimmed = otherService.trim();
+    if (!trimmed) return;
+    setForm((prev) => ({
+      ...prev,
+      services: prev.services.includes(trimmed) ? prev.services : [...prev.services, trimmed],
+    }));
+    setOtherService('');
   };
 
   const handleSave = async (e) => {
@@ -197,6 +208,36 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
                   </button>
                 );
               })}
+              {form.services
+                .filter((svc) => !categories.some((cat) => cat.name === svc))
+                .map((customSvc) => (
+                  <button
+                    key={customSvc}
+                    type="button"
+                    className="service-pill selected"
+                    onClick={() => toggleService(customSvc)}
+                    title="Click to remove"
+                  >
+                    ✓ {customSvc}
+                  </button>
+                ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, maxWidth: 380 }}>
+              <input
+                className="input"
+                placeholder="Add other service (e.g. Hosting, Extra Page)..."
+                value={otherService}
+                onChange={(e) => setOtherService(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addOtherService();
+                  }
+                }}
+              />
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addOtherService}>
+                + Add
+              </button>
             </div>
           </div>
 

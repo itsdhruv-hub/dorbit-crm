@@ -25,6 +25,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
   const [loading, setLoading] = useState(true);
 
   const [projModal, setProjModal] = useState(false);
+  const [otherNewService, setOtherNewService] = useState('');
   const [projForm, setProjForm] = useState({
     title: '',
     customer_id: '',
@@ -78,6 +79,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
 
   const openAddProject = () => {
     setFormError('');
+    setOtherNewService('');
     const firstCust = customers[0];
     setProjForm({
       title: '',
@@ -90,6 +92,16 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
       notes: '',
     });
     setProjModal(true);
+  };
+
+  const addOtherNewProjService = () => {
+    const trimmed = otherNewService.trim();
+    if (!trimmed) return;
+    setProjForm((prev) => ({
+      ...prev,
+      services: prev.services.includes(trimmed) ? prev.services : [...prev.services, trimmed],
+    }));
+    setOtherNewService('');
   };
 
   const toggleNewProjService = (name) => {
@@ -138,22 +150,21 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
     try {
       const { invoice_number } = await api.getNextInvoiceNumber();
       const svcs = project.services?.length ? project.services : [];
-      const defaultItems =
-        svcs.length > 0
-          ? svcs.map((svc, idx) => ({
-              description: `${svc} — ${project.title}`,
-              quantity: 1,
-              rate: idx === 0 && Number(project.total_amount) > 0 && svcs.length === 1
-                ? Number(project.total_amount)
-                : '',
-            }))
-          : [
-              {
-                description: project.title,
-                quantity: 1,
-                rate: Number(project.total_amount) > 0 ? Number(project.total_amount) : '',
-              },
-            ];
+      const projectTotal = Number(project.total_amount) || 0;
+
+      let defaultItems;
+      if (projectTotal > 0) {
+        const label = svcs.length ? `${project.title} (${svcs.join(' + ')})` : project.title;
+        defaultItems = [{ description: label, quantity: 1, rate: projectTotal }];
+      } else if (svcs.length > 0) {
+        defaultItems = svcs.map((svc) => ({
+          description: `${svc} — ${project.title}`,
+          quantity: 1,
+          rate: '',
+        }));
+      } else {
+        defaultItems = [{ description: project.title, quantity: 1, rate: '' }];
+      }
 
       setInvForm({
         invoice_number,
@@ -514,6 +525,39 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                     </button>
                   );
                 })}
+                {projForm.services
+                  .filter((svc) => !categories.some((cat) => cat.name === svc))
+                  .map((customSvc) => (
+                    <button
+                      key={customSvc}
+                      type="button"
+                      className="service-pill selected"
+                      onClick={() => toggleNewProjService(customSvc)}
+                    >
+                      ✓ {customSvc}
+                    </button>
+                  ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <input
+                  className="input"
+                  placeholder="Add other service (e.g. Hosting)..."
+                  value={otherNewService}
+                  onChange={(e) => setOtherNewService(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addOtherNewProjService();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={addOtherNewProjService}
+                >
+                  + Add
+                </button>
               </div>
             </div>
             <div className="form-grid" style={{ marginBottom: 14 }}>
@@ -649,7 +693,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                   Pricing Items
                 </label>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={addItemRow}>
-                  <Plus size={13} /> Add Item
+                  <Plus size={13} /> Add Extra Service
                 </button>
               </div>
 
