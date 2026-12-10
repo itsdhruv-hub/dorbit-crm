@@ -19,8 +19,10 @@ import {
   AlertCircle,
   ShieldCheck,
   FolderOpen,
+  FileCode2,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../lib/supabase';
 import {
   createNewAgreementVersion,
   createOrPrepareAgreement,
@@ -32,6 +34,7 @@ import {
 } from '../api/agreements';
 import Modal from '../components/Modal';
 import { buildWhatsAppMessage, buildWhatsAppShareUrl } from '../utils/agreementContent';
+import { generateStandaloneAgreementHtml } from '../utils/agreementHtml';
 import { downloadPdfBlob, generateAgreementPdf } from '../utils/agreementPdf';
 import { formatCurrency, formatDate, formatDateTime } from '../utils/format';
 
@@ -236,6 +239,45 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
       setLastSharePayload({ agreementUrl, messageText, whatsappUrl });
       window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
       setActionMsg('Agreement prepared and WhatsApp share window opened.');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadHtmlAgreement = async () => {
+    setError('');
+    setActionMsg('');
+    if (!validation.valid) {
+      setError(`Please complete required details first: ${validation.missing.join(', ')}.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      let agr = latestAgreement;
+      if (!agr || agr.status === 'Expired') {
+        agr = await createOrPrepareAgreement({
+          customer,
+          project: activeProject,
+          markSent: true,
+        });
+      }
+      if (agr.status !== 'Signed') {
+        agr = await markAgreementShared(agr.id, customer.phone, 'HTML File Downloaded for WhatsApp');
+      }
+
+      const { blob, filename } = await generateStandaloneAgreementHtml({
+        agreement: agr,
+        customer,
+        supabaseUrl: SUPABASE_URL,
+        supabasePublishableKey: SUPABASE_PUBLISHABLE_KEY,
+      });
+      downloadPdfBlob(blob, filename);
+      setActionMsg(
+        `Downloaded ${filename}. Send this HTML file in WhatsApp — when the client opens it and signs, it saves directly into your CRM!`
+      );
       await load();
     } catch (err) {
       setError(err.message);
@@ -584,15 +626,26 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
               )}
 
               {(!latestAgreement || latestAgreement.status !== 'Signed') && (
-                <button
-                  className="btn btn-primary"
-                  style={{ background: 'linear-gradient(135deg, #0f172a 0%, #0d9488 100%)' }}
-                  onClick={handleShareViaWhatsApp}
-                  disabled={busy}
-                >
-                  <Send size={15} />
-                  {latestAgreement ? 'Share Again via WhatsApp' : 'Share Agreement via WhatsApp'}
-                </button>
+                <>
+                  <button
+                    className="btn btn-primary"
+                    style={{ background: 'linear-gradient(135deg, #0f172a 0%, #0d9488 100%)' }}
+                    onClick={handleDownloadHtmlAgreement}
+                    disabled={busy}
+                    title="Download interactive HTML Agreement file to send directly as a file on WhatsApp"
+                  >
+                    <FileCode2 size={15} />
+                    Download HTML Agreement (WhatsApp File)
+                  </button>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={handleShareViaWhatsApp}
+                    disabled={busy}
+                  >
+                    <Send size={15} />
+                    {latestAgreement ? 'Share Link via WhatsApp' : 'Share Agreement via WhatsApp'}
+                  </button>
+                </>
               )}
 
               {latestAgreement?.status === 'Signed' && (
