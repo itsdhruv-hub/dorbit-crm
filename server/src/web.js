@@ -10,6 +10,10 @@ const PORT = Number(process.env.PORT || 3000);
 
 app.use(express.static(distDir));
 
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'techno-dorbit-crm-web', database: 'supabase' });
+});
+
 app.get('*', (_req, res) => {
   res.sendFile(path.join(distDir, 'index.html'));
 });
