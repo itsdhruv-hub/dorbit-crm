@@ -9,7 +9,7 @@
     "dev:client": "npm --prefix client run dev",
     "dev": "concurrently -n API,WEB -c cyan,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "build": "npm --prefix client run build",
-    "start": "npm --prefix server start"
+    "start": "node server/src/web.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

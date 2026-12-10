@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: techno-dorbit-crm
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix server install && npm --prefix client install && npm --prefix client run build
+    startCommand: npm start
+    envVars:
+      - key: VITE_SUPABASE_URL
+        value: https://gfiwpkxyizojfkdcazxg.supabase.co
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_yAzntU0ytyipfjycG4UbaA_WlnQpiHd
