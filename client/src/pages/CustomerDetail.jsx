@@ -76,6 +76,18 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [lastSharePayload, setLastSharePayload] = useState(null);
 
+  // Public Vercel base URL for WhatsApp agreement links
+  const [publicBaseUrl, setPublicBaseUrl] = useState(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('td_public_site_url') : '';
+    const envUrl = import.meta.env.VITE_PUBLIC_SITE_URL || '';
+    return saved || envUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+  });
+  const [urlInput, setUrlInput] = useState(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('td_public_site_url') : '';
+    const envUrl = import.meta.env.VITE_PUBLIC_SITE_URL || '';
+    return saved || envUrl || '';
+  });
+
   const load = async () => {
     try {
       setError('');
@@ -131,7 +143,30 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
 
   const validation = validateAgreementInputs({ customer, project: activeProject });
 
-  const getPublicAgreementUrl = (token) => `${window.location.origin}/agreement/${token}`;
+  const normalizeBaseUrl = (raw) => String(raw || '').trim().replace(/\/+$/, '');
+
+  const getPublicAgreementUrl = (token) => {
+    const base = normalizeBaseUrl(publicBaseUrl) || window.location.origin;
+    return `${base}/agreement/${token}`;
+  };
+
+  const handleSavePublicUrl = () => {
+    const cleaned = normalizeBaseUrl(urlInput);
+    if (cleaned && !/^https?:\/\//i.test(cleaned)) {
+      setError('Please enter a valid URL starting with https:// (e.g. https://dorbit-crm.vercel.app).');
+      return;
+    }
+    setError('');
+    if (cleaned) {
+      localStorage.setItem('td_public_site_url', cleaned);
+      setPublicBaseUrl(cleaned);
+      setActionMsg(`Saved Vercel link domain: ${cleaned}`);
+    } else {
+      localStorage.removeItem('td_public_site_url');
+      setPublicBaseUrl(window.location.origin);
+      setActionMsg('Cleared custom URL. Using current site domain.');
+    }
+  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -698,6 +733,47 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
                 </span>
               </div>
             )}
+
+            <div
+              style={{
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: 10,
+                padding: '10px 14px',
+                marginBottom: 16,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ fontSize: 12.5, color: '#475569' }}>
+                <strong>WhatsApp Agreement Link Domain (Vercel):</strong>{' '}
+                <span style={{ color: '#0369a1' }}>{publicBaseUrl}</span>
+                {/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(publicBaseUrl) && (
+                  <span style={{ color: '#b45309', marginLeft: 8 }}>
+                    (Enter your Vercel URL so the link opens on client phones)
+                  </span>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  className="input"
+                  style={{ width: 250, padding: '6px 10px', fontSize: 12.5 }}
+                  placeholder="https://your-app.vercel.app"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleSavePublicUrl}
+                >
+                  Save Vercel URL
+                </button>
+              </div>
+            </div>
 
             {lastSharePayload && (
               <div
