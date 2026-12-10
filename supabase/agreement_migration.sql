@@ -371,3 +371,6 @@ GRANT EXECUTE ON FUNCTION public.get_agreement_by_token(TEXT) TO anon, authentic
 GRANT EXECUTE ON FUNCTION public.sign_agreement_by_token(TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.attach_signed_agreement_pdf(TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.log_agreement_download(TEXT) TO anon, authenticated;
+
+-- Refresh PostgREST schema cache immediately
+NOTIFY pgrst, 'reload schema';
