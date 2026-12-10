@@ -810,6 +810,91 @@ tr.row-due {
   padding: 28px;
 }
 
+/* Public Client Agreement & E-Signature Page */
+.agreement-shell {
+  min-height: 100vh;
+  background: #f1f5f9;
+  padding: 24px 16px 48px;
+}
+
+.agreement-container {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.agreement-hero {
+  background: linear-gradient(135deg, #0b172a 0%, #112a46 60%, #0f4c5c 100%);
+  border-bottom: 4px solid #0d9488;
+  border-radius: 14px;
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+}
+
+.agreement-logo {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+}
+
+.agreement-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.signature-pad-wrap {
+  border: 1.5px dashed #94a3b8;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.signature-canvas {
+  width: 100%;
+  height: 170px;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.signature-upload-box {
+  border: 1.5px dashed #94a3b8;
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 26px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: center;
+  color: #334155;
+}
+
+.signature-upload-box:hover {
+  border-color: #0d9488;
+  background: #f0fdfa;
+}
+
+@media (max-width: 768px) {
+  .agreement-meta-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .agreement-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 1024px) {
   .detail-grid {
     grid-template-columns: 1fr;

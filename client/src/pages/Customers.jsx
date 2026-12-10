@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Tags, Edit3, Trash2, FolderPlus, FolderOpen } from 'lucide-react';
+import { Plus, Search, Tags, Edit3, Trash2, FolderPlus, FolderOpen, Eye } from 'lucide-react';
 import { api } from '../api/client';
+import { uploadCustomerIdProof } from '../api/agreements';
 import Modal from '../components/Modal';
+import CustomerDetail from './CustomerDetail';
 import { formatDate, todayDateKey } from '../utils/format';
 
 const COLOR_PRESETS = ['#0EA5E9', '#10B981', '#06B6D4', '#2563EB', '#6366F1', '#F59E0B', '#EC4899'];
 
-export default function Customers({ onOpenProject }) {
+export default function Customers({ onOpenProject, selectedCustomerId, onSelectCustomer }) {
   const [customers, setCustomers] = useState([]);
   const [categories, setCategories] = useState([]);
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -16,10 +18,13 @@ export default function Customers({ onOpenProject }) {
   const [custModal, setCustModal] = useState(null);
   const [custForm, setCustForm] = useState({
     name: '',
+    company_name: '',
+    project_name: '',
     phone: '',
     email: '',
     services: [],
   });
+  const [idProofFile, setIdProofFile] = useState(null);
   const [formError, setFormError] = useState('');
 
   const [catModalOpen, setCatModalOpen] = useState(false);
@@ -53,13 +58,16 @@ export default function Customers({ onOpenProject }) {
   };
 
   useEffect(() => {
-    load();
-  }, [categoryFilter, search]);
+    if (!selectedCustomerId) load();
+  }, [categoryFilter, search, selectedCustomerId]);
 
   const openAddCustomer = () => {
     setFormError('');
+    setIdProofFile(null);
     setCustForm({
       name: '',
+      company_name: '',
+      project_name: '',
       phone: '',
       email: '',
       services: categories[0]?.name ? [categories[0].name] : [],
@@ -69,8 +77,11 @@ export default function Customers({ onOpenProject }) {
 
   const openEditCustomer = (c) => {
     setFormError('');
+    setIdProofFile(null);
     setCustForm({
       name: c.name,
+      company_name: c.company_name || '',
+      project_name: c.project_name || '',
       phone: c.phone,
       email: c.email || '',
       services: c.services?.length ? c.services : c.category_name ? [c.category_name] : [],
@@ -94,15 +105,21 @@ export default function Customers({ onOpenProject }) {
       const primaryCat = categories.find((cat) => cat.name === custForm.services[0]);
       const payload = {
         name: custForm.name,
+        company_name: custForm.company_name,
+        project_name: custForm.project_name,
         phone: custForm.phone,
         email: custForm.email,
         category_id: primaryCat?.id || null,
         services: custForm.services,
       };
+      let savedCustomer;
       if (custModal.mode === 'add') {
-        await api.createCustomer(payload);
+        savedCustomer = await api.createCustomer(payload);
       } else {
-        await api.updateCustomer(custModal.customer.id, payload);
+        savedCustomer = await api.updateCustomer(custModal.customer.id, payload);
+      }
+      if (idProofFile && savedCustomer?.id) {
+        await uploadCustomerIdProof(savedCustomer.id, idProofFile);
       }
       setCustModal(null);
       await load();
@@ -183,6 +200,16 @@ export default function Customers({ onOpenProject }) {
     return found?.color || '#0EA5E9';
   };
 
+  if (selectedCustomerId) {
+    return (
+      <CustomerDetail
+        customerId={selectedCustomerId}
+        onBack={() => onSelectCustomer?.(null)}
+        onOpenProject={onOpenProject}
+      />
+    );
+  }
+
   return (
     <div className="card panel">
       <div className="toolbar">
@@ -191,7 +218,7 @@ export default function Customers({ onOpenProject }) {
             <Search size={15} />
             <input
               className="input"
-              placeholder="Search customers..."
+              placeholder="Search name, phone, or project (abc.com)..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -232,6 +259,7 @@ export default function Customers({ onOpenProject }) {
             <thead>
               <tr>
                 <th>Customer Name</th>
+                <th>Project / Website</th>
                 <th>Phone</th>
                 <th>Email</th>
                 <th>Categories / Work</th>
@@ -249,7 +277,25 @@ export default function Customers({ onOpenProject }) {
                     : [];
                 return (
                   <tr key={c.id}>
-                    <td style={{ fontWeight: 600 }}>{c.name}</td>
+                    <td>
+                      <button
+                        className="project-link-btn"
+                        onClick={() => onSelectCustomer?.(c.id)}
+                        title="Open Customer Details & Client Agreement"
+                      >
+                        {c.name}
+                      </button>
+                      {c.company_name && (
+                        <div style={{ fontSize: 12, color: '#64748b' }}>{c.company_name}</div>
+                      )}
+                    </td>
+                    <td>
+                      {c.display_project_name ? (
+                        <span className="badge badge-slate">{c.display_project_name}</span>
+                      ) : (
+                        <span style={{ color: '#94a3b8' }}>—</span>
+                      )}
+                    </td>
                     <td>
                       <a href={`tel:${c.phone}`} className="phone-link">
                         {c.phone}
@@ -292,6 +338,13 @@ export default function Customers({ onOpenProject }) {
                     <td style={{ color: '#64748b' }}>{formatDate(c.created_at?.slice(0, 10))}</td>
                     <td>
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onSelectCustomer?.(c.id)}
+                          title="Open Customer Details, ID Proof & Client Agreement"
+                        >
+                          <Eye size={13} /> Details
+                        </button>
                         <button
                           className="btn btn-success btn-sm"
                           onClick={() => openCreateProjectForCustomer(c)}
@@ -341,31 +394,62 @@ export default function Customers({ onOpenProject }) {
         >
           {formError && <div className="error-text">{formError}</div>}
           <form id="customer-form" onSubmit={saveCustomer}>
-            <div className="form-field">
-              <label className="form-label">Name *</label>
-              <input
-                className="input"
-                required
-                value={custForm.name}
-                onChange={(e) => setCustForm({ ...custForm, name: e.target.value })}
-              />
+            <div className="form-grid" style={{ marginBottom: 14 }}>
+              <div className="form-field">
+                <label className="form-label">Name *</label>
+                <input
+                  className="input"
+                  required
+                  value={custForm.name}
+                  onChange={(e) => setCustForm({ ...custForm, name: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Company Name</label>
+                <input
+                  className="input"
+                  placeholder="Optional"
+                  value={custForm.company_name}
+                  onChange={(e) => setCustForm({ ...custForm, company_name: e.target.value })}
+                />
+              </div>
             </div>
             <div className="form-field">
-              <label className="form-label">Phone Number *</label>
+              <label className="form-label">Project Name / Website (e.g. abc.com)</label>
               <input
                 className="input"
-                required
-                value={custForm.phone}
-                onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })}
+                placeholder="e.g. abc.com"
+                value={custForm.project_name}
+                onChange={(e) => setCustForm({ ...custForm, project_name: e.target.value })}
               />
             </div>
+            <div className="form-grid" style={{ marginBottom: 14 }}>
+              <div className="form-field">
+                <label className="form-label">Phone Number *</label>
+                <input
+                  className="input"
+                  required
+                  value={custForm.phone}
+                  onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Email</label>
+                <input
+                  className="input"
+                  type="email"
+                  value={custForm.email}
+                  onChange={(e) => setCustForm({ ...custForm, email: e.target.value })}
+                />
+              </div>
+            </div>
             <div className="form-field">
-              <label className="form-label">Email</label>
+              <label className="form-label">Customer ID Proof Image (Optional)</label>
               <input
                 className="input"
-                type="email"
-                value={custForm.email}
-                onChange={(e) => setCustForm({ ...custForm, email: e.target.value })}
+                type="file"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
+                onChange={(e) => setIdProofFile(e.target.files?.[0] || null)}
               />
             </div>
             <div className="form-field" style={{ marginBottom: 0 }}>

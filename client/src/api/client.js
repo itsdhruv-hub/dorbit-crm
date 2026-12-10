@@ -397,13 +397,15 @@ export const api = {
         .from('customers')
         .select('*, customer_categories(name, color)')
         .order('created_at', { ascending: false }),
-      supabase.from('projects').select('id, customer_id').order('id', { ascending: false }),
+      supabase.from('projects').select('id, customer_id, title').order('id', { ascending: false }),
     ]);
     throwIfError(cErr || pErr);
 
     let rows = (custs || []).map((c) => {
       const custProjects = (projs || []).filter((p) => p.customer_id === c.id);
       const catName = c.customer_categories?.name || null;
+      const linkedTitles = custProjects.map((p) => p.title).filter(Boolean);
+      const displayProjectName = c.project_name?.trim() || linkedTitles[0] || '';
       return {
         ...c,
         category_name: catName,
@@ -411,6 +413,8 @@ export const api = {
         services: parseServices(c.services, catName),
         project_count: custProjects.length,
         latest_project_id: custProjects[0]?.id || null,
+        display_project_name: displayProjectName,
+        all_project_names: [c.project_name, ...linkedTitles].filter(Boolean),
       };
     });
 
@@ -431,8 +435,10 @@ export const api = {
       rows = rows.filter(
         (c) =>
           c.name?.toLowerCase().includes(term) ||
+          c.company_name?.toLowerCase().includes(term) ||
           c.phone?.toLowerCase().includes(term) ||
-          c.email?.toLowerCase().includes(term)
+          c.email?.toLowerCase().includes(term) ||
+          c.all_project_names?.some((pn) => pn.toLowerCase().includes(term))
       );
     }
 
@@ -448,6 +454,8 @@ export const api = {
       .from('customers')
       .insert({
         name: body.name.trim(),
+        company_name: (body.company_name || '').trim(),
+        project_name: (body.project_name || '').trim(),
         phone: body.phone.trim(),
         email: (body.email || '').trim(),
         category_id: body.category_id || null,
@@ -464,15 +472,19 @@ export const api = {
       throw new Error('Customer name and phone are required.');
     }
     const cleanServices = Array.isArray(body.services) ? body.services.filter(Boolean) : [];
+    const payload = {
+      name: body.name.trim(),
+      phone: body.phone.trim(),
+      email: (body.email || '').trim(),
+      category_id: body.category_id || null,
+      services: cleanServices,
+    };
+    if (body.company_name !== undefined) payload.company_name = body.company_name.trim();
+    if (body.project_name !== undefined) payload.project_name = body.project_name.trim();
+
     const { data, error } = await supabase
       .from('customers')
-      .update({
-        name: body.name.trim(),
-        phone: body.phone.trim(),
-        email: (body.email || '').trim(),
-        category_id: body.category_id || null,
-        services: cleanServices,
-      })
+      .update(payload)
       .eq('id', id)
       .select()
       .single();
