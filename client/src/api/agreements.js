@@ -28,18 +28,20 @@ function parseServicesList(services, fallbackName) {
 export async function uploadCustomerIdProof(customerId, file) {
   if (!file) throw new Error('Please choose an image file.');
   const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-  if (!allowed.includes(file.type)) {
-    throw new Error('Only PNG, JPG, JPEG, or WebP images are allowed for ID Proof.');
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  const allowedExts = ['png', 'jpg', 'jpeg', 'jfif', 'webp'];
+  if (!allowed.includes(file.type) && !allowedExts.includes(ext)) {
+    throw new Error('Only PNG, JPG, JPEG, JFIF, or WebP images are allowed for ID Proof.');
   }
   if (file.size > 5 * 1024 * 1024) {
     throw new Error('ID Proof image must be 5 MB or smaller.');
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-  const filePath = `id-proofs/customer-${customerId}-${Date.now()}.${ext}`;
+  const safeExt = ext || 'jpg';
+  const filePath = `id-proofs/customer-${customerId}-${Date.now()}.${safeExt}`;
 
   const { error: upErr } = await supabase.storage.from(BUCKET).upload(filePath, file, {
-    contentType: file.type,
+    contentType: file.type || 'image/jpeg',
     upsert: true,
   });
   throwIfError(upErr);

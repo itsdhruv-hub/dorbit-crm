@@ -48,6 +48,8 @@ export default function Leads({ onRefreshDue }) {
   const [monthFilter, setMonthFilter] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState('');
   const [tick, setTick] = useState(0);
 
   // Add/Edit Lead modal
@@ -70,6 +72,7 @@ export default function Leads({ onRefreshDue }) {
 
   const load = async () => {
     try {
+      setPageError('');
       const params = { status: statusFilter, search };
       if (dateFilter) params.date = dateFilter;
       else if (monthFilter) params.month = monthFilter;
@@ -83,7 +86,7 @@ export default function Leads({ onRefreshDue }) {
       const dueCount = leadRows.filter((l) => l.is_followup_due || isFollowUpDueLocal(l)).length;
       onRefreshDue?.(dueCount);
     } catch (err) {
-      console.error(err);
+      setPageError(err.message || 'Failed to load leads.');
     } finally {
       setLoading(false);
     }
@@ -125,7 +128,9 @@ export default function Leads({ onRefreshDue }) {
 
   const saveLead = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
+    setSaving(true);
     try {
       if (leadModal.mode === 'add') {
         await api.createLead(leadForm);
@@ -136,6 +141,8 @@ export default function Leads({ onRefreshDue }) {
       await load();
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -148,7 +155,9 @@ export default function Leads({ onRefreshDue }) {
 
   const saveFollowUp = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
+    setSaving(true);
     try {
       await api.scheduleFollowUp(followModal.id, {
         follow_up_at: followAt,
@@ -158,16 +167,22 @@ export default function Leads({ onRefreshDue }) {
       await load();
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const clearFollowUp = async (leadId) => {
+    if (saving) return;
+    setSaving(true);
     try {
       await api.scheduleFollowUp(leadId, { clear: true });
       setFollowModal(null);
       await load();
     } catch (err) {
-      alert(err.message);
+      setPageError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -189,12 +204,14 @@ export default function Leads({ onRefreshDue }) {
 
   const confirmConvert = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
     if (selectedServices.length === 0) {
       setFormError('Please select at least one service/category.');
       return;
     }
     const primaryCat = categories.find((c) => c.name === selectedServices[0]);
+    setSaving(true);
     try {
       await api.convertLead(convertModal.id, {
         category_id: primaryCat?.id || null,
@@ -208,13 +225,20 @@ export default function Leads({ onRefreshDue }) {
       await load();
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (lead) => {
     if (!window.confirm(`Delete lead "${lead.name}"?`)) return;
-    await api.deleteLead(lead.id);
-    await load();
+    try {
+      setPageError('');
+      await api.deleteLead(lead.id);
+      await load();
+    } catch (err) {
+      setPageError(err.message || 'Could not delete lead.');
+    }
   };
 
   const clearDateFilters = () => {
@@ -273,6 +297,7 @@ export default function Leads({ onRefreshDue }) {
         </div>
       )}
 
+      {pageError && <div className="error-text">{pageError}</div>}
       <div className="card panel">
         <div className="toolbar">
           <div className="toolbar-group">
@@ -452,8 +477,8 @@ export default function Leads({ onRefreshDue }) {
               <button className="btn btn-secondary" onClick={() => setLeadModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="lead-form" type="submit">
-                Save Lead
+              <button className="btn btn-primary" form="lead-form" type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Save Lead'}
               </button>
             </>
           }
@@ -523,8 +548,8 @@ export default function Leads({ onRefreshDue }) {
               <button className="btn btn-secondary" onClick={() => setFollowModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="followup-form" type="submit">
-                Save Follow-up
+              <button className="btn btn-primary" form="followup-form" type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Save Follow-up'}
               </button>
             </>
           }
@@ -587,8 +612,8 @@ export default function Leads({ onRefreshDue }) {
               <button className="btn btn-secondary" onClick={() => setConvertModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="convert-form" type="submit">
-                Confirm & Move to Customers
+              <button className="btn btn-primary" form="convert-form" type="submit" disabled={saving}>
+                {saving ? 'Converting...' : 'Confirm & Move to Customers'}
               </button>
             </>
           }

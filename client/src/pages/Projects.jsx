@@ -23,6 +23,8 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
   const [stageFilter, setStageFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState('');
 
   const [projModal, setProjModal] = useState(false);
   const [otherNewService, setOtherNewService] = useState('');
@@ -60,6 +62,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
 
   const load = async () => {
     try {
+      setPageError('');
       const [projRows, custRows, catRows] = await Promise.all([
         api.getProjects({ stage: stageFilter, search }),
         api.getCustomers(),
@@ -69,7 +72,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
       setCustomers(custRows);
       setCategories(catRows);
     } catch (err) {
-      console.error(err);
+      setPageError(err.message || 'Failed to load projects.');
     } finally {
       setLoading(false);
     }
@@ -137,7 +140,9 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
 
   const saveNewProject = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
+    setSaving(true);
     try {
       const created = await api.createProject({
         ...projForm,
@@ -149,22 +154,30 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
       onSelectProject?.(created.id);
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleStageChange = async (projectId, nextStage) => {
     try {
+      setPageError('');
       const updated = await api.updateProjectStage(projectId, nextStage);
       setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
     } catch (err) {
-      alert(err.message);
+      setPageError(err.message || 'Could not update stage.');
     }
   };
 
   const deleteProject = async (p) => {
     if (!window.confirm(`Delete project "${p.title}"?`)) return;
-    await api.deleteProject(p.id);
-    await load();
+    try {
+      setPageError('');
+      await api.deleteProject(p.id);
+      await load();
+    } catch (err) {
+      setPageError(err.message || 'Could not delete project.');
+    }
   };
 
   const openGenerateInvoice = async (project) => {
@@ -317,6 +330,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
         />
       ) : (
         <div className="card panel">
+          {pageError && <div className="error-text">{pageError}</div>}
           <div className="toolbar">
             <div className="toolbar-group">
               <div className="search-box">
@@ -505,8 +519,8 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
               <button className="btn btn-secondary" onClick={() => setProjModal(false)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="project-form" type="submit">
-                Create & Open Project
+              <button className="btn btn-primary" form="project-form" type="submit" disabled={saving}>
+                {saving ? 'Creating...' : 'Create & Open Project'}
               </button>
             </>
           }

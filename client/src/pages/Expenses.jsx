@@ -20,6 +20,8 @@ export default function Expenses() {
   const [month, setMonth] = useState(currentMonthKey());
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState('');
 
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({
@@ -33,11 +35,12 @@ export default function Expenses() {
 
   const load = async () => {
     try {
+      setPageError('');
       const res = await api.getExpenses({ month, category: categoryFilter });
       setExpenses(res.expenses || []);
       setSummary(res.summary || {});
     } catch (err) {
-      console.error(err);
+      setPageError(err.message || 'Failed to load expenses.');
     } finally {
       setLoading(false);
     }
@@ -73,7 +76,9 @@ export default function Expenses() {
 
   const saveExpense = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
+    setSaving(true);
     try {
       const payload = { ...form, amount: Number(form.amount) };
       if (modal.mode === 'add') {
@@ -85,17 +90,25 @@ export default function Expenses() {
       await load();
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const deleteExpense = async (exp) => {
     if (!window.confirm(`Delete expense "${exp.title}"?`)) return;
-    await api.deleteExpense(exp.id);
-    await load();
+    try {
+      setPageError('');
+      await api.deleteExpense(exp.id);
+      await load();
+    } catch (err) {
+      setPageError(err.message || 'Could not delete expense.');
+    }
   };
 
   return (
     <div>
+      {pageError && <div className="error-text">{pageError}</div>}
       <div className="stats-grid-3">
         <div className="card stat-card">
           <div>
@@ -227,8 +240,8 @@ export default function Expenses() {
               <button className="btn btn-secondary" onClick={() => setModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="expense-form" type="submit">
-                Save Expense
+              <button className="btn btn-primary" form="expense-form" type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Save Expense'}
               </button>
             </>
           }

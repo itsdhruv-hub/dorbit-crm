@@ -9,11 +9,13 @@ export default function Wallet() {
   const [month, setMonth] = useState(currentMonthKey());
   const [partnerFilter, setPartnerFilter] = useState('All');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState('');
 
   const [editingPartnerId, setEditingPartnerId] = useState(null);
   const [partnerNameInput, setPartnerNameInput] = useState('');
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modal, setModal] = useState(null); // null | { mode: 'add' | 'edit', entry? }
   const [form, setForm] = useState({
     partner_id: '',
     amount: '',
@@ -25,13 +27,14 @@ export default function Wallet() {
 
   const load = async () => {
     try {
+      setPageError('');
       const res = await api.getWallet({ month, partner_id: partnerFilter });
       setData(res);
       if (!form.partner_id && res.partners?.[0]) {
         setForm((f) => ({ ...f, partner_id: String(res.partners[0].id) }));
       }
     } catch (err) {
-      console.error(err);
+      setPageError(err.message || 'Failed to load wallet data.');
     } finally {
       setLoading(false);
     }
@@ -47,10 +50,18 @@ export default function Wallet() {
   };
 
   const saveRename = async (id) => {
-    if (!partnerNameInput.trim()) return;
-    await api.renamePartner(id, partnerNameInput.trim());
-    setEditingPartnerId(null);
-    await load();
+    if (!partnerNameInput.trim() || saving) return;
+    setSaving(true);
+    try {
+      setPageError('');
+      await api.renamePartner(id, partnerNameInput.trim());
+      setEditingPartnerId(null);
+      await load();
+    } catch (err) {
+      setPageError(err.message || 'Could not rename partner.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const openAdd = () => {
@@ -62,38 +73,66 @@ export default function Wallet() {
       entry_date: todayDateKey(),
       note: '',
     });
-    setModalOpen(true);
+    setModal({ mode: 'add' });
+  };
+
+  const openEdit = (entry) => {
+    setFormError('');
+    setForm({
+      partner_id: String(entry.partner_id),
+      amount: String(entry.amount),
+      entry_month: entry.entry_month,
+      entry_date: entry.entry_date,
+      note: entry.note || '',
+    });
+    setModal({ mode: 'edit', entry });
   };
 
   const submitEntry = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
+    setSaving(true);
     try {
-      await api.addWalletEntry({
+      const payload = {
         ...form,
         partner_id: Number(form.partner_id),
         amount: Number(form.amount),
-      });
-      setModalOpen(false);
+      };
+      if (modal.mode === 'add') {
+        await api.addWalletEntry(payload);
+      } else {
+        await api.updateWalletEntry(modal.entry.id, payload);
+      }
+      setModal(null);
       await load();
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const deleteEntry = async (id) => {
     if (!window.confirm('Delete this wallet entry?')) return;
-    await api.deleteWalletEntry(id);
-    await load();
+    try {
+      setPageError('');
+      await api.deleteWalletEntry(id);
+      await load();
+    } catch (err) {
+      setPageError(err.message || 'Could not delete wallet entry.');
+    }
   };
 
   return (
     <div>
+      {pageError && <div className="error-text">{pageError}</div>}
+
       {/* 3 Partners Summary Cards */}
       <div className="stats-grid-3">
         {data.partners.map((p) => (
           <div key={p.id} className="card stat-card">
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               {editingPartnerId === p.id ? (
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <input
@@ -106,6 +145,7 @@ export default function Wallet() {
                   <button
                     className="btn btn-primary btn-sm"
                     onClick={() => saveRename(p.id)}
+                    disabled={saving}
                     title="Save partner name"
                   >
                     <Check size={14} />
@@ -214,14 +254,23 @@ export default function Wallet() {
                       + {formatCurrency(entry.amount)}
                     </td>
                     <td style={{ color: '#475569' }}>{entry.note || '—'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        className="btn btn-danger-ghost btn-sm"
-                        onClick={() => deleteEntry(entry.id)}
-                        title="Delete entry"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                    <td>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => openEdit(entry)}
+                          title="Edit entry"
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button
+                          className="btn btn-danger-ghost btn-sm"
+                          onClick={() => deleteEntry(entry.id)}
+                          title="Delete entry"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -231,17 +280,17 @@ export default function Wallet() {
         )}
       </div>
 
-      {modalOpen && (
+      {modal && (
         <Modal
-          title="Add Partner Wallet Money"
-          onClose={() => setModalOpen(false)}
+          title={modal.mode === 'add' ? 'Add Partner Wallet Money' : 'Edit Wallet Entry'}
+          onClose={() => setModal(null)}
           footer={
             <>
-              <button className="btn btn-secondary" onClick={() => setModalOpen(false)}>
+              <button className="btn btn-secondary" onClick={() => setModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="wallet-form" type="submit">
-                Save Entry
+              <button className="btn btn-primary" form="wallet-form" type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Save Entry'}
               </button>
             </>
           }

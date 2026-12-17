@@ -14,6 +14,8 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState('');
 
   const [custModal, setCustModal] = useState(null);
   const [custForm, setCustForm] = useState({
@@ -44,6 +46,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
 
   const load = async () => {
     try {
+      setPageError('');
       const [custRows, catRows] = await Promise.all([
         api.getCustomers({ category_id: categoryFilter, search }),
         api.getCategories(),
@@ -51,7 +54,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
       setCustomers(custRows);
       setCategories(catRows);
     } catch (err) {
-      console.error(err);
+      setPageError(err.message || 'Failed to load customers.');
     } finally {
       setLoading(false);
     }
@@ -100,7 +103,9 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
 
   const saveCustomer = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
+    setSaving(true);
     try {
       const primaryCat = categories.find((cat) => cat.name === custForm.services[0]);
       const payload = {
@@ -125,32 +130,48 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
       await load();
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const deleteCustomer = async (c) => {
     if (!window.confirm(`Delete customer "${c.name}"? Their projects will also be removed.`)) return;
-    await api.deleteCustomer(c.id);
-    await load();
+    try {
+      setPageError('');
+      await api.deleteCustomer(c.id);
+      await load();
+    } catch (err) {
+      setPageError(err.message || 'Could not delete customer.');
+    }
   };
 
   const addCategory = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setCatError('');
+    setSaving(true);
     try {
       await api.createCategory({ name: newCatName, color: newCatColor });
       setNewCatName('');
       await load();
     } catch (err) {
       setCatError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const removeCategory = async (cat) => {
     if (!window.confirm(`Delete category "${cat.name}"?`)) return;
-    await api.deleteCategory(cat.id);
-    if (String(categoryFilter) === String(cat.id)) setCategoryFilter('All');
-    await load();
+    try {
+      setCatError('');
+      await api.deleteCategory(cat.id);
+      if (String(categoryFilter) === String(cat.id)) setCategoryFilter('All');
+      await load();
+    } catch (err) {
+      setCatError(err.message || 'Could not delete category.');
+    }
   };
 
   const openCreateProjectForCustomer = (c) => {
@@ -176,7 +197,9 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
 
   const submitCustomerProject = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
+    setSaving(true);
     try {
       const created = await api.createProject({
         title: projForm.title,
@@ -192,6 +215,8 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
       onOpenProject?.(created.id);
     } catch (err) {
       setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -212,6 +237,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
 
   return (
     <div className="card panel">
+      {pageError && <div className="error-text">{pageError}</div>}
       <div className="toolbar">
         <div className="toolbar-group">
           <div className="search-box">
@@ -386,8 +412,8 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
               <button className="btn btn-secondary" onClick={() => setCustModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="customer-form" type="submit">
-                Save Customer
+              <button className="btn btn-primary" form="customer-form" type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Save Customer'}
               </button>
             </>
           }
@@ -485,8 +511,8 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
               <button className="btn btn-secondary" onClick={() => setProjModal(null)}>
                 Cancel
               </button>
-              <button className="btn btn-primary" form="cust-proj-form" type="submit">
-                Create & Open Project
+              <button className="btn btn-primary" form="cust-proj-form" type="submit" disabled={saving}>
+                {saving ? 'Creating...' : 'Create & Open Project'}
               </button>
             </>
           }

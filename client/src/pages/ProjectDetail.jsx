@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Save, FileText, Download, Phone, Mail, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Save, FileText, Download, Phone, Mail, CheckCircle2, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { formatCurrency, formatDate, todayDateKey } from '../utils/format';
 
@@ -436,17 +436,56 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
                         {formatDate(inv.issue_date)} · {formatCurrency(inv.total_amount)}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={async () => {
-                        const { downloadInvoicePdf } = await import('../utils/invoicePdf');
-                        const full = await api.getInvoice(inv.id);
-                        await downloadInvoicePdf(full);
-                      }}
-                    >
-                      <Download size={13} /> PDF
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={`badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}`}
+                        style={{ border: 'none', cursor: 'pointer' }}
+                        title="Click to toggle Paid / Pending"
+                        onClick={async () => {
+                          try {
+                            const nextStatus = inv.status === 'Paid' ? 'Pending' : 'Paid';
+                            await api.updateInvoiceStatus(inv.id, nextStatus);
+                            await load();
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                        }}
+                      >
+                        {inv.status}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={async () => {
+                          try {
+                            const { downloadInvoicePdf } = await import('../utils/invoicePdf');
+                            const full = await api.getInvoice(inv.id);
+                            await downloadInvoicePdf(full);
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                        }}
+                      >
+                        <Download size={13} /> PDF
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost btn-sm"
+                        title="Delete invoice"
+                        onClick={async () => {
+                          if (!window.confirm(`Delete invoice ${inv.invoice_number}?`)) return;
+                          try {
+                            await api.deleteInvoice(inv.id);
+                            await load();
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

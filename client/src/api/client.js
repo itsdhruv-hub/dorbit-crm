@@ -787,6 +787,12 @@ export const api = {
     return data;
   },
 
+  async deleteInvoice(id) {
+    const { error } = await supabase.from('invoices').delete().eq('id', id);
+    throwIfError(error);
+    return { success: true };
+  },
+
   // Wallet
   async getWallet(params = {}) {
     const month = params.month || currentMonthKey();
@@ -865,6 +871,29 @@ export const api = {
         entry_date: dateStr,
         note: (body.note || '').trim(),
       })
+      .select()
+      .single();
+    throwIfError(error);
+    return data;
+  },
+
+  async updateWalletEntry(id, body) {
+    const amt = Number(body.amount);
+    if (!body.partner_id || !amt || amt <= 0) {
+      throw new Error('Partner and positive amount are required.');
+    }
+    const dateStr = body.entry_date || todayDateKey();
+    const monthStr = body.entry_month || dateStr.slice(0, 7);
+    const { data, error } = await supabase
+      .from('wallet_entries')
+      .update({
+        partner_id: Number(body.partner_id),
+        amount: amt,
+        entry_month: monthStr,
+        entry_date: dateStr,
+        note: (body.note || '').trim(),
+      })
+      .eq('id', id)
       .select()
       .single();
     throwIfError(error);
