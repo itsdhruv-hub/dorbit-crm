@@ -734,21 +734,8 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
               </div>
             )}
 
-            <div
-              style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: '10px 14px',
-                marginBottom: 16,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ fontSize: 12.5, color: '#475569' }}>
+            <div className="vercel-url-bar">
+              <div style={{ fontSize: 12.5, color: '#475569', wordBreak: 'break-word' }}>
                 <strong>WhatsApp Agreement Link Domain (Vercel):</strong>{' '}
                 <span style={{ color: '#0369a1' }}>{publicBaseUrl}</span>
                 {/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(publicBaseUrl) && (
@@ -757,10 +744,9 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
                   </span>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="vercel-url-controls">
                 <input
-                  className="input"
-                  style={{ width: 250, padding: '6px 10px', fontSize: 12.5 }}
+                  className="input vercel-url-input"
                   placeholder="https://your-app.vercel.app"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}

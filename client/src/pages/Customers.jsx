@@ -280,126 +280,223 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
           No customers yet. Mark a lead as &ldquo;Deal Done&rdquo; or click &ldquo;Add Customer&rdquo;.
         </div>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Customer Name</th>
-                <th>Project / Website</th>
-                <th>Phone</th>
-                <th>Email</th>
-                <th>Categories / Work</th>
-                <th>Projects</th>
-                <th>Added</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {customers.map((c) => {
-                const svcList = c.services?.length
-                  ? c.services
-                  : c.category_name
-                    ? [c.category_name]
-                    : [];
-                return (
-                  <tr key={c.id}>
-                    <td>
+        <>
+          <div className="table-wrap desktop-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Customer Name</th>
+                  <th>Project / Website</th>
+                  <th>Phone</th>
+                  <th>Email</th>
+                  <th>Categories / Work</th>
+                  <th>Projects</th>
+                  <th>Added</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {customers.map((c) => {
+                  const svcList = c.services?.length
+                    ? c.services
+                    : c.category_name
+                      ? [c.category_name]
+                      : [];
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <button
+                          className="project-link-btn"
+                          onClick={() => onSelectCustomer?.(c.id)}
+                          title="Open Customer Details & Client Agreement"
+                        >
+                          {c.name}
+                        </button>
+                        {c.company_name && (
+                          <div style={{ fontSize: 12, color: '#64748b' }}>{c.company_name}</div>
+                        )}
+                      </td>
+                      <td>
+                        {c.display_project_name ? (
+                          <span className="badge badge-slate">{c.display_project_name}</span>
+                        ) : (
+                          <span style={{ color: '#94a3b8' }}>—</span>
+                        )}
+                      </td>
+                      <td>
+                        <a href={`tel:${c.phone}`} className="phone-link">
+                          {c.phone}
+                        </a>
+                      </td>
+                      <td style={{ color: '#475569' }}>{c.email || '—'}</td>
+                      <td>
+                        {svcList.length > 0 ? (
+                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                            {svcList.map((svc) => {
+                              const col = getCategoryColor(svc);
+                              return (
+                                <span
+                                  key={svc}
+                                  className="badge"
+                                  style={{ background: `${col}18`, color: col }}
+                                >
+                                  {svc}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="badge badge-slate">Uncategorized</span>
+                        )}
+                      </td>
+                      <td>
+                        {c.latest_project_id ? (
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onOpenProject?.(c.latest_project_id)}
+                            title="Open Project Description"
+                          >
+                            <FolderOpen size={13} /> {c.project_count} Open
+                          </button>
+                        ) : (
+                          <span style={{ color: '#94a3b8' }}>0</span>
+                        )}
+                      </td>
+                      <td style={{ color: '#64748b' }}>{formatDate(c.created_at?.slice(0, 10))}</td>
+                      <td>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onSelectCustomer?.(c.id)}
+                            title="Open Customer Details, ID Proof & Client Agreement"
+                          >
+                            <Eye size={13} /> Details
+                          </button>
+                          <button
+                            className="btn btn-success btn-sm"
+                            onClick={() => openCreateProjectForCustomer(c)}
+                            title="Start a new project for this customer"
+                          >
+                            <FolderPlus size={13} /> + Project
+                          </button>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => openEditCustomer(c)}
+                            title="Edit customer"
+                          >
+                            <Edit3 size={13} />
+                          </button>
+                          <button
+                            className="btn btn-danger-ghost btn-sm"
+                            onClick={() => deleteCustomer(c)}
+                            title="Delete customer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mobile-cards">
+            {customers.map((c) => {
+              const svcList = c.services?.length
+                ? c.services
+                : c.category_name
+                  ? [c.category_name]
+                  : [];
+              return (
+                <div key={c.id} className="m-card">
+                  <div className="m-card-head">
+                    <div>
                       <button
                         className="project-link-btn"
+                        style={{ fontSize: 15.5 }}
                         onClick={() => onSelectCustomer?.(c.id)}
-                        title="Open Customer Details & Client Agreement"
                       >
                         {c.name}
                       </button>
                       {c.company_name && (
-                        <div style={{ fontSize: 12, color: '#64748b' }}>{c.company_name}</div>
-                      )}
-                    </td>
-                    <td>
-                      {c.display_project_name ? (
-                        <span className="badge badge-slate">{c.display_project_name}</span>
-                      ) : (
-                        <span style={{ color: '#94a3b8' }}>—</span>
-                      )}
-                    </td>
-                    <td>
-                      <a href={`tel:${c.phone}`} className="phone-link">
-                        {c.phone}
-                      </a>
-                    </td>
-                    <td style={{ color: '#475569' }}>{c.email || '—'}</td>
-                    <td>
-                      {svcList.length > 0 ? (
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                          {svcList.map((svc) => {
-                            const col = getCategoryColor(svc);
-                            return (
-                              <span
-                                key={svc}
-                                className="badge"
-                                style={{ background: `${col}18`, color: col }}
-                              >
-                                {svc}
-                              </span>
-                            );
-                          })}
+                        <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                          {c.company_name}
                         </div>
-                      ) : (
-                        <span className="badge badge-slate">Uncategorized</span>
                       )}
-                    </td>
-                    <td>
-                      {c.latest_project_id ? (
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => onOpenProject?.(c.latest_project_id)}
-                          title="Open Project Description"
-                        >
-                          <FolderOpen size={13} /> {c.project_count} Open
-                        </button>
-                      ) : (
-                        <span style={{ color: '#94a3b8' }}>0</span>
-                      )}
-                    </td>
-                    <td style={{ color: '#64748b' }}>{formatDate(c.created_at?.slice(0, 10))}</td>
-                    <td>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => onSelectCustomer?.(c.id)}
-                          title="Open Customer Details, ID Proof & Client Agreement"
-                        >
-                          <Eye size={13} /> Details
-                        </button>
-                        <button
-                          className="btn btn-success btn-sm"
-                          onClick={() => openCreateProjectForCustomer(c)}
-                          title="Start a new project for this customer"
-                        >
-                          <FolderPlus size={13} /> + Project
-                        </button>
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => openEditCustomer(c)}
-                          title="Edit customer"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                        <button
-                          className="btn btn-danger-ghost btn-sm"
-                          onClick={() => deleteCustomer(c)}
-                          title="Delete customer"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                    </div>
+                    {c.display_project_name && (
+                      <span className="badge badge-slate">{c.display_project_name}</span>
+                    )}
+                  </div>
+
+                  <div className="m-card-meta">
+                    <a href={`tel:${c.phone}`} className="phone-link">
+                      {c.phone}
+                    </a>
+                    {c.email && <div>{c.email}</div>}
+                    {svcList.length > 0 && (
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 4 }}>
+                        {svcList.map((svc) => {
+                          const col = getCategoryColor(svc);
+                          return (
+                            <span
+                              key={svc}
+                              className="badge"
+                              style={{ background: `${col}18`, color: col }}
+                            >
+                              {svc}
+                            </span>
+                          );
+                        })}
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    )}
+                  </div>
+
+                  <div className="m-card-actions">
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onSelectCustomer?.(c.id)}
+                    >
+                      <Eye size={13} /> Details &amp; Agreement
+                    </button>
+                    <button
+                      className="btn btn-success btn-sm"
+                      onClick={() => openCreateProjectForCustomer(c)}
+                    >
+                      <FolderPlus size={13} /> + Project
+                    </button>
+                    {c.latest_project_id && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => onOpenProject?.(c.latest_project_id)}
+                      >
+                        <FolderOpen size={13} /> {c.project_count}
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ flex: '0 0 auto' }}
+                      onClick={() => openEditCustomer(c)}
+                      aria-label="Edit customer"
+                    >
+                      <Edit3 size={14} />
+                    </button>
+                    <button
+                      className="btn btn-danger-ghost btn-sm"
+                      style={{ flex: '0 0 auto' }}
+                      onClick={() => deleteCustomer(c)}
+                      aria-label="Delete customer"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {/* Add / Edit Customer Modal */}
@@ -597,23 +694,24 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
           }
         >
           {catError && <div className="error-text">{catError}</div>}
-          <form onSubmit={addCategory} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          <form onSubmit={addCategory} style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
             <input
               className="input"
+              style={{ flex: '1 1 200px' }}
               required
               placeholder="New category name (e.g. Mobile App)"
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
             />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {COLOR_PRESETS.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setNewCatColor(c)}
                   style={{
-                    width: 22,
-                    height: 22,
+                    width: 24,
+                    height: 24,
                     borderRadius: '50%',
                     border: newCatColor === c ? '2px solid #0f172a' : '2px solid transparent',
                     background: c,
@@ -623,7 +721,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
                 />
               ))}
             </div>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
               Add
             </button>
           </form>

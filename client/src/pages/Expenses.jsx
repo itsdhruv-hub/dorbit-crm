@@ -181,53 +181,93 @@ export default function Expenses() {
         ) : expenses.length === 0 ? (
           <div className="empty-state">No company expenses recorded for this period.</div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Category</th>
-                  <th>Date</th>
-                  <th>Amount</th>
-                  <th>Note</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {expenses.map((exp) => (
-                  <tr key={exp.id}>
-                    <td style={{ fontWeight: 600 }}>{exp.title}</td>
-                    <td>
-                      <span className="badge badge-slate">{exp.category}</span>
-                    </td>
-                    <td style={{ color: '#64748b' }}>{formatDate(exp.expense_date)}</td>
-                    <td style={{ fontWeight: 700, color: '#dc2626' }}>
-                      {formatCurrency(exp.amount)}
-                    </td>
-                    <td style={{ color: '#475569' }}>{exp.note || '—'}</td>
-                    <td>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => openEdit(exp)}
-                          title="Edit expense"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                        <button
-                          className="btn btn-danger-ghost btn-sm"
-                          onClick={() => deleteExpense(exp)}
-                          title="Delete expense"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
+          <>
+            <div className="table-wrap desktop-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Date</th>
+                    <th>Amount</th>
+                    <th>Note</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {expenses.map((exp) => (
+                    <tr key={exp.id}>
+                      <td style={{ fontWeight: 600 }}>{exp.title}</td>
+                      <td>
+                        <span className="badge badge-slate">{exp.category}</span>
+                      </td>
+                      <td style={{ color: '#64748b' }}>{formatDate(exp.expense_date)}</td>
+                      <td style={{ fontWeight: 700, color: '#dc2626' }}>
+                        {formatCurrency(exp.amount)}
+                      </td>
+                      <td style={{ color: '#475569' }}>{exp.note || '—'}</td>
+                      <td>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => openEdit(exp)}
+                            title="Edit expense"
+                          >
+                            <Edit3 size={13} />
+                          </button>
+                          <button
+                            className="btn btn-danger-ghost btn-sm"
+                            onClick={() => deleteExpense(exp)}
+                            title="Delete expense"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards">
+              {expenses.map((exp) => (
+                <div key={exp.id} className="m-card">
+                  <div className="m-card-head">
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{exp.title}</div>
+                      <span className="badge badge-slate" style={{ marginTop: 4 }}>
+                        {exp.category}
+                      </span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 16, color: '#dc2626' }}>
+                      {formatCurrency(exp.amount)}
+                    </div>
+                  </div>
+                  <div className="m-card-meta">
+                    <div>Date: {formatDate(exp.expense_date)}</div>
+                    {exp.note && <div>Note: {exp.note}</div>}
+                  </div>
+                  <div className="m-card-actions">
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => openEdit(exp)}
+                    >
+                      <Edit3 size={13} /> Edit
+                    </button>
+                    <button
+                      className="btn btn-danger-ghost btn-sm"
+                      style={{ flex: '0 0 auto' }}
+                      onClick={() => deleteExpense(exp)}
+                      aria-label="Delete expense"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 

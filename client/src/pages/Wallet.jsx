@@ -230,53 +230,93 @@ export default function Wallet() {
             No wallet entries for this filter. Click &ldquo;Add Money to Wallet&rdquo; to record a partner deposit.
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Partner Name</th>
-                  <th>Month</th>
-                  <th>Date</th>
-                  <th>Amount Added</th>
-                  <th>Note</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.entries.map((entry) => (
-                  <tr key={entry.id}>
-                    <td style={{ fontWeight: 600 }}>{entry.partner_name}</td>
-                    <td>
-                      <span className="badge badge-blue">{entry.entry_month}</span>
-                    </td>
-                    <td style={{ color: '#64748b' }}>{formatDate(entry.entry_date)}</td>
-                    <td style={{ fontWeight: 700, color: '#059669' }}>
-                      + {formatCurrency(entry.amount)}
-                    </td>
-                    <td style={{ color: '#475569' }}>{entry.note || '—'}</td>
-                    <td>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => openEdit(entry)}
-                          title="Edit entry"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                        <button
-                          className="btn btn-danger-ghost btn-sm"
-                          onClick={() => deleteEntry(entry.id)}
-                          title="Delete entry"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
+          <>
+            <div className="table-wrap desktop-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Partner Name</th>
+                    <th>Month</th>
+                    <th>Date</th>
+                    <th>Amount Added</th>
+                    <th>Note</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {data.entries.map((entry) => (
+                    <tr key={entry.id}>
+                      <td style={{ fontWeight: 600 }}>{entry.partner_name}</td>
+                      <td>
+                        <span className="badge badge-blue">{entry.entry_month}</span>
+                      </td>
+                      <td style={{ color: '#64748b' }}>{formatDate(entry.entry_date)}</td>
+                      <td style={{ fontWeight: 700, color: '#059669' }}>
+                        + {formatCurrency(entry.amount)}
+                      </td>
+                      <td style={{ color: '#475569' }}>{entry.note || '—'}</td>
+                      <td>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => openEdit(entry)}
+                            title="Edit entry"
+                          >
+                            <Edit3 size={13} />
+                          </button>
+                          <button
+                            className="btn btn-danger-ghost btn-sm"
+                            onClick={() => deleteEntry(entry.id)}
+                            title="Delete entry"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards">
+              {data.entries.map((entry) => (
+                <div key={entry.id} className="m-card">
+                  <div className="m-card-head">
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{entry.partner_name}</div>
+                      <span className="badge badge-blue" style={{ marginTop: 4 }}>
+                        {entry.entry_month}
+                      </span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 16, color: '#059669' }}>
+                      + {formatCurrency(entry.amount)}
+                    </div>
+                  </div>
+                  <div className="m-card-meta">
+                    <div>Date: {formatDate(entry.entry_date)}</div>
+                    {entry.note && <div>Note: {entry.note}</div>}
+                  </div>
+                  <div className="m-card-actions">
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => openEdit(entry)}
+                    >
+                      <Edit3 size={13} /> Edit
+                    </button>
+                    <button
+                      className="btn btn-danger-ghost btn-sm"
+                      style={{ flex: '0 0 auto' }}
+                      onClick={() => deleteEntry(entry.id)}
+                      aria-label="Delete entry"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 

@@ -13,12 +13,12 @@ import {
 } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'leads', label: 'Leads', icon: UserPlus },
-  { id: 'customers', label: 'Customers', icon: Users },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'wallet', label: 'Wallet', icon: Wallet },
-  { id: 'expenses', label: 'Expenses', icon: Receipt },
+  { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
+  { id: 'leads', label: 'Leads', shortLabel: 'Leads', icon: UserPlus },
+  { id: 'customers', label: 'Customers', shortLabel: 'Clients', icon: Users },
+  { id: 'projects', label: 'Projects', shortLabel: 'Projects', icon: FolderKanban },
+  { id: 'wallet', label: 'Wallet', shortLabel: 'Wallet', icon: Wallet },
+  { id: 'expenses', label: 'Expenses', shortLabel: 'Expenses', icon: Receipt },
 ];
 
 const PAGE_META = {
@@ -151,7 +151,7 @@ export default function Layout({
             >
               <BellRing size={15} />
               <span>
-                {dueFollowUpsCount} Follow-up{dueFollowUpsCount > 1 ? 's' : ''} Due — Call Now
+                {dueFollowUpsCount} Due
               </span>
             </button>
           )}
@@ -159,6 +159,30 @@ export default function Layout({
 
         <main className="content">{children}</main>
       </div>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activePage === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`mobile-tab ${isActive ? 'active' : ''}`}
+              onClick={() => handleSelect(item.id)}
+            >
+              <span className="mobile-tab-icon">
+                <Icon size={19} />
+                {item.id === 'leads' && dueFollowUpsCount > 0 && (
+                  <span className="mobile-tab-badge">{dueFollowUpsCount}</span>
+                )}
+              </span>
+              <span className="mobile-tab-label">{item.shortLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

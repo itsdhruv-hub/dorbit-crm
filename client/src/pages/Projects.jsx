@@ -368,143 +368,246 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
               No projects found. Click &ldquo;Add Project&rdquo; or convert a lead with a project.
             </div>
           ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Project (Click to Open)</th>
-                    <th>Customer</th>
-                    <th>Work / Services</th>
-                    <th>Stage</th>
-                    <th>Advance / Price</th>
-                    <th>Invoice</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {projects.map((p) => {
-                    const stStyle = STAGE_STYLE[p.stage] || STAGE_STYLE.Planning;
-                    const adv = Number(p.advance_amount || 0);
-                    const tot = Number(p.total_amount || 0);
-                    return (
-                      <tr key={p.id}>
-                        <td>
+            <>
+              <div className="table-wrap desktop-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Project (Click to Open)</th>
+                      <th>Customer</th>
+                      <th>Work / Services</th>
+                      <th>Stage</th>
+                      <th>Advance / Price</th>
+                      <th>Invoice</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {projects.map((p) => {
+                      const stStyle = STAGE_STYLE[p.stage] || STAGE_STYLE.Planning;
+                      const adv = Number(p.advance_amount || 0);
+                      const tot = Number(p.total_amount || 0);
+                      return (
+                        <tr key={p.id}>
+                          <td>
+                            <button
+                              className="project-link-btn"
+                              onClick={() => onSelectProject?.(p.id)}
+                              title="Open project description, work list & advance details"
+                            >
+                              {p.title}
+                            </button>
+                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                              Started {formatDate(p.start_date)}
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 500 }}>{p.customer_name}</div>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>{p.customer_phone}</div>
+                          </td>
+                          <td>
+                            {p.services?.length > 0 ? (
+                              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                {p.services.map((s) => (
+                                  <span key={s} className="badge badge-blue">
+                                    {s}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span style={{ color: '#94a3b8' }}>—</span>
+                            )}
+                          </td>
+                          <td>
+                            <select
+                              className="select compact"
+                              value={p.stage}
+                              onChange={(e) => handleStageChange(p.id, e.target.value)}
+                              style={{
+                                background: stStyle.bg,
+                                color: stStyle.color,
+                                fontWeight: 600,
+                                borderColor: 'transparent',
+                                minWidth: 132,
+                                padding: '6px 10px',
+                              }}
+                            >
+                              {STAGES.map((st) => (
+                                <option key={st} value={st} style={{ background: '#fff', color: '#0f172a' }}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            {adv > 0 || tot > 0 ? (
+                              <div style={{ fontSize: 12.5 }}>
+                                {adv > 0 && (
+                                  <div style={{ color: '#059669', fontWeight: 600 }}>
+                                    Adv: {formatCurrency(adv)}
+                                  </div>
+                                )}
+                                {tot > 0 && (
+                                  <div style={{ color: '#64748b' }}>
+                                    Total: {formatCurrency(tot)}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span style={{ color: '#94a3b8', fontSize: 12.5 }}>Click Details</span>
+                            )}
+                          </td>
+                          <td>
+                            {p.stage === 'Completed' ? (
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                <button
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => openGenerateInvoice(p)}
+                                >
+                                  <FileText size={13} /> Generate Invoice
+                                </button>
+                                {p.latest_invoice_id && (
+                                  <button
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => redownloadExistingPdf(p.latest_invoice_id)}
+                                    title={`Download ${p.latest_invoice_number}`}
+                                  >
+                                    <Download size={13} /> {p.latest_invoice_number}
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                                Complete to invoice
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => onSelectProject?.(p.id)}
+                                title="Open full project description & advance"
+                              >
+                                <Eye size={13} /> Details
+                              </button>
+                              <button
+                                className="btn btn-danger-ghost btn-sm"
+                                onClick={() => deleteProject(p)}
+                                title="Delete project"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mobile-cards">
+                {projects.map((p) => {
+                  const stStyle = STAGE_STYLE[p.stage] || STAGE_STYLE.Planning;
+                  const adv = Number(p.advance_amount || 0);
+                  const tot = Number(p.total_amount || 0);
+                  return (
+                    <div key={p.id} className="m-card">
+                      <div className="m-card-head">
+                        <div>
                           <button
                             className="project-link-btn"
+                            style={{ fontSize: 15.5 }}
                             onClick={() => onSelectProject?.(p.id)}
-                            title="Open project description, work list & advance details"
                           >
                             {p.title}
                           </button>
-                          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                            Started {formatDate(p.start_date)}
+                          <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                            {p.customer_name} · {formatDate(p.start_date)}
                           </div>
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 500 }}>{p.customer_name}</div>
-                          <div style={{ fontSize: 12, color: '#64748b' }}>{p.customer_phone}</div>
-                        </td>
-                        <td>
-                          {p.services?.length > 0 ? (
-                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                              {p.services.map((s) => (
-                                <span key={s} className="badge badge-blue">
-                                  {s}
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span style={{ color: '#94a3b8' }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          <select
-                            className="select compact"
-                            value={p.stage}
-                            onChange={(e) => handleStageChange(p.id, e.target.value)}
-                            style={{
-                              background: stStyle.bg,
-                              color: stStyle.color,
-                              fontWeight: 600,
-                              borderColor: 'transparent',
-                              minWidth: 132,
-                              padding: '6px 10px',
-                            }}
-                          >
-                            {STAGES.map((st) => (
-                              <option key={st} value={st} style={{ background: '#fff', color: '#0f172a' }}>
-                                {st}
-                              </option>
+                        </div>
+                        <select
+                          className="select"
+                          value={p.stage}
+                          onChange={(e) => handleStageChange(p.id, e.target.value)}
+                          style={{
+                            width: 'auto',
+                            background: stStyle.bg,
+                            color: stStyle.color,
+                            fontWeight: 600,
+                            borderColor: 'transparent',
+                            padding: '5px 8px',
+                            fontSize: 12.5,
+                          }}
+                        >
+                          {STAGES.map((st) => (
+                            <option key={st} value={st} style={{ background: '#fff', color: '#0f172a' }}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="m-card-meta">
+                        {p.services?.length > 0 && (
+                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                            {p.services.map((s) => (
+                              <span key={s} className="badge badge-blue">
+                                {s}
+                              </span>
                             ))}
-                          </select>
-                        </td>
-                        <td>
-                          {adv > 0 || tot > 0 ? (
-                            <div style={{ fontSize: 12.5 }}>
-                              {adv > 0 && (
-                                <div style={{ color: '#059669', fontWeight: 600 }}>
-                                  Adv: {formatCurrency(adv)}
-                                </div>
-                              )}
-                              {tot > 0 && (
-                                <div style={{ color: '#64748b' }}>
-                                  Total: {formatCurrency(tot)}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span style={{ color: '#94a3b8', fontSize: 12.5 }}>Click Details</span>
-                          )}
-                        </td>
-                        <td>
-                          {p.stage === 'Completed' ? (
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              <button
-                                className="btn btn-primary btn-sm"
-                                onClick={() => openGenerateInvoice(p)}
-                              >
-                                <FileText size={13} /> Generate Invoice
-                              </button>
-                              {p.latest_invoice_id && (
-                                <button
-                                  className="btn btn-secondary btn-sm"
-                                  onClick={() => redownloadExistingPdf(p.latest_invoice_id)}
-                                  title={`Download ${p.latest_invoice_number}`}
-                                >
-                                  <Download size={13} /> {p.latest_invoice_number}
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                              Complete to invoice
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => onSelectProject?.(p.id)}
-                              title="Open full project description & advance"
-                            >
-                              <Eye size={13} /> Details
-                            </button>
-                            <button
-                              className="btn btn-danger-ghost btn-sm"
-                              onClick={() => deleteProject(p)}
-                              title="Delete project"
-                            >
-                              <Trash2 size={14} />
-                            </button>
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        )}
+                        {(adv > 0 || tot > 0) && (
+                          <div style={{ display: 'flex', gap: 14, marginTop: 4, fontSize: 13 }}>
+                            {tot > 0 && <span>Total: <strong>{formatCurrency(tot)}</strong></span>}
+                            {adv > 0 && (
+                              <span style={{ color: '#059669' }}>
+                                Adv: <strong>{formatCurrency(adv)}</strong>
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="m-card-actions">
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onSelectProject?.(p.id)}
+                        >
+                          <Eye size={13} /> Details
+                        </button>
+                        {p.stage === 'Completed' && (
+                          <button
+                            className="btn btn-primary btn-sm"
+                            onClick={() => openGenerateInvoice(p)}
+                          >
+                            <FileText size={13} /> Invoice
+                          </button>
+                        )}
+                        {p.latest_invoice_id && (
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => redownloadExistingPdf(p.latest_invoice_id)}
+                          >
+                            <Download size={13} /> PDF
+                          </button>
+                        )}
+                        <button
+                          className="btn btn-danger-ghost btn-sm"
+                          style={{ flex: '0 0 auto' }}
+                          onClick={() => deleteProject(p)}
+                          aria-label="Delete project"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       )}
@@ -589,10 +692,10 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                   </button>
                 ))}
               </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                 <input
                   className="input"
-                  style={{ flex: 1 }}
+                  style={{ flex: '1 1 170px' }}
                   placeholder="Other service (e.g. Hosting)..."
                   value={otherNewService}
                   onChange={(e) => setOtherNewService(e.target.value)}
@@ -608,7 +711,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                   type="number"
                   min="0"
                   step="0.01"
-                  style={{ width: 110 }}
+                  style={{ flex: '1 1 100px', maxWidth: 130 }}
                   placeholder="Price (₹)"
                   value={otherNewPrice}
                   onChange={(e) => setOtherNewPrice(e.target.value)}

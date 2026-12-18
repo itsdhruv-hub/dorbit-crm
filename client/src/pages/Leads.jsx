@@ -369,101 +369,182 @@ export default function Leads({ onRefreshDue }) {
             No active leads match this filter. Converted leads move automatically to the Customers page.
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                  <th>Added Date</th>
-                  <th>Status</th>
-                  <th>Follow-up</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {leads.map((lead) => {
-                  const isDue = Boolean(lead.is_followup_due) || isFollowUpDueLocal(lead);
-                  return (
-                    <tr key={lead.id} className={isDue ? 'row-due' : ''}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{lead.name}</div>
+          <>
+            <div className="table-wrap desktop-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Added Date</th>
+                    <th>Status</th>
+                    <th>Follow-up</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leads.map((lead) => {
+                    const isDue = Boolean(lead.is_followup_due) || isFollowUpDueLocal(lead);
+                    return (
+                      <tr key={lead.id} className={isDue ? 'row-due' : ''}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{lead.name}</div>
+                          {lead.note && (
+                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                              {lead.note}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <a href={`tel:${lead.phone}`} className="phone-link">
+                            {lead.phone}
+                          </a>
+                        </td>
+                        <td style={{ color: '#475569' }}>{lead.email || '—'}</td>
+                        <td style={{ color: '#64748b', fontSize: 12.5, whiteSpace: 'nowrap' }}>
+                          {formatDateTime(lead.created_at)}
+                        </td>
+                        <td>
+                          <span className={`badge ${STATUS_BADGE[lead.status] || 'badge-slate'}`}>
+                            {lead.status}
+                          </span>
+                        </td>
+                        <td>
+                          {lead.follow_up_at ? (
+                            <div>
+                              <span className={`badge ${isDue ? 'badge-red' : 'badge-amber'}`}>
+                                <Clock size={12} />
+                                {isDue ? 'Call Now (Time Done)' : formatDateTime(lead.follow_up_at)}
+                              </span>
+                              {lead.follow_up_note && (
+                                <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+                                  {lead.follow_up_note}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span style={{ color: '#94a3b8' }}>—</span>
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              className="btn btn-warning btn-sm"
+                              onClick={() => openFollowUp(lead)}
+                              title="Set follow-up call reminder"
+                            >
+                              <Clock size={13} /> Follow-up
+                            </button>
+                            <button
+                              className="btn btn-success btn-sm"
+                              onClick={() => openConvert(lead)}
+                              title="Mark deal done & move to Customers"
+                            >
+                              <CheckCircle2 size={13} /> Deal Done
+                            </button>
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => openEditLead(lead)}
+                              title="Edit lead"
+                            >
+                              <Edit3 size={13} />
+                            </button>
+                            <button
+                              className="btn btn-danger-ghost btn-sm"
+                              onClick={() => handleDelete(lead)}
+                              title="Delete lead"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards">
+              {leads.map((lead) => {
+                const isDue = Boolean(lead.is_followup_due) || isFollowUpDueLocal(lead);
+                return (
+                  <div key={lead.id} className={`m-card ${isDue ? 'row-due' : ''}`}>
+                    <div className="m-card-head">
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>{lead.name}</div>
                         {lead.note && (
-                          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                          <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
                             {lead.note}
                           </div>
                         )}
-                      </td>
-                      <td>
-                        <a href={`tel:${lead.phone}`} className="phone-link">
-                          {lead.phone}
+                      </div>
+                      <span className={`badge ${STATUS_BADGE[lead.status] || 'badge-slate'}`}>
+                        {lead.status}
+                      </span>
+                    </div>
+
+                    <div className="m-card-meta">
+                      <div>
+                        <a href={`tel:${lead.phone}`} className="phone-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <Phone size={13} /> {lead.phone}
                         </a>
-                      </td>
-                      <td style={{ color: '#475569' }}>{lead.email || '—'}</td>
-                      <td style={{ color: '#64748b', fontSize: 12.5, whiteSpace: 'nowrap' }}>
-                        {formatDateTime(lead.created_at)}
-                      </td>
-                      <td>
-                        <span className={`badge ${STATUS_BADGE[lead.status] || 'badge-slate'}`}>
-                          {lead.status}
-                        </span>
-                      </td>
-                      <td>
-                        {lead.follow_up_at ? (
-                          <div>
-                            <span className={`badge ${isDue ? 'badge-red' : 'badge-amber'}`}>
-                              <Clock size={12} />
-                              {isDue ? 'Call Now (Time Done)' : formatDateTime(lead.follow_up_at)}
-                            </span>
-                            {lead.follow_up_note && (
-                              <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
-                                {lead.follow_up_note}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span style={{ color: '#94a3b8' }}>—</span>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
-                          <button
-                            className="btn btn-warning btn-sm"
-                            onClick={() => openFollowUp(lead)}
-                            title="Set follow-up call reminder"
-                          >
-                            <Clock size={13} /> Follow-up
-                          </button>
-                          <button
-                            className="btn btn-success btn-sm"
-                            onClick={() => openConvert(lead)}
-                            title="Mark deal done & move to Customers"
-                          >
-                            <CheckCircle2 size={13} /> Deal Done
-                          </button>
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => openEditLead(lead)}
-                            title="Edit lead"
-                          >
-                            <Edit3 size={13} />
-                          </button>
-                          <button
-                            className="btn btn-danger-ghost btn-sm"
-                            onClick={() => handleDelete(lead)}
-                            title="Delete lead"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                      </div>
+                      {lead.email && <div>Email: {lead.email}</div>}
+                      <div style={{ fontSize: 12, color: '#64748b' }}>
+                        Added: {formatDateTime(lead.created_at)}
+                      </div>
+                      {lead.follow_up_at && (
+                        <div style={{ marginTop: 4 }}>
+                          <span className={`badge ${isDue ? 'badge-red' : 'badge-amber'}`}>
+                            <Clock size={12} />
+                            {isDue ? 'Call Now (Time Done)' : formatDateTime(lead.follow_up_at)}
+                          </span>
+                          {lead.follow_up_note && (
+                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+                              {lead.follow_up_note}
+                            </div>
+                          )}
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      )}
+                    </div>
+
+                    <div className="m-card-actions">
+                      <button
+                        className="btn btn-warning btn-sm"
+                        onClick={() => openFollowUp(lead)}
+                      >
+                        <Clock size={13} /> Follow-up
+                      </button>
+                      <button
+                        className="btn btn-success btn-sm"
+                        onClick={() => openConvert(lead)}
+                      >
+                        <CheckCircle2 size={13} /> Deal Done
+                      </button>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: '0 0 auto' }}
+                        onClick={() => openEditLead(lead)}
+                        aria-label="Edit lead"
+                      >
+                        <Edit3 size={14} />
+                      </button>
+                      <button
+                        className="btn btn-danger-ghost btn-sm"
+                        style={{ flex: '0 0 auto' }}
+                        onClick={() => handleDelete(lead)}
+                        aria-label="Delete lead"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 

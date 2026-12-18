@@ -258,35 +258,52 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
             </button>
           </div>
           {data?.active_projects?.length ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Project</th>
-                    <th>Client</th>
-                    <th>Stage</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.active_projects.map((p) => (
-                    <tr key={p.id}>
-                      <td style={{ fontWeight: 600 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <FolderKanban size={14} color="#0ea5e9" />
-                          {p.title}
-                        </span>
-                      </td>
-                      <td>{p.customer_name}</td>
-                      <td>
-                        <span className={`badge ${STAGE_BADGE[p.stage] || 'badge-slate'}`}>
-                          {p.stage}
-                        </span>
-                      </td>
+            <>
+              <div className="table-wrap desktop-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Project</th>
+                      <th>Client</th>
+                      <th>Stage</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {data.active_projects.map((p) => (
+                      <tr key={p.id}>
+                        <td style={{ fontWeight: 600 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <FolderKanban size={14} color="#0ea5e9" />
+                            {p.title}
+                          </span>
+                        </td>
+                        <td>{p.customer_name}</td>
+                        <td>
+                          <span className={`badge ${STAGE_BADGE[p.stage] || 'badge-slate'}`}>
+                            {p.stage}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-cards">
+                {data.active_projects.map((p) => (
+                  <div key={p.id} className="m-card" style={{ padding: 12 }}>
+                    <div className="m-card-head">
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{p.title}</div>
+                        <div style={{ fontSize: 12.5, color: '#64748b' }}>{p.customer_name}</div>
+                      </div>
+                      <span className={`badge ${STAGE_BADGE[p.stage] || 'badge-slate'}`}>
+                        {p.stage}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           ) : (
             <div className="empty-state">No active projects right now.</div>
           )}
@@ -300,41 +317,63 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
             </button>
           </div>
           {data?.recent_invoices?.length ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Invoice</th>
-                    <th>Client</th>
-                    <th>Amount</th>
-                    <th>PDF</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.recent_invoices.map((inv) => (
-                    <tr key={inv.id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{inv.invoice_number}</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                          {formatDate(inv.issue_date)}
-                        </div>
-                      </td>
-                      <td>{inv.customer_name}</td>
-                      <td style={{ fontWeight: 600 }}>{formatCurrency(inv.total_amount)}</td>
-                      <td>
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => handleDownloadInvoice(inv.id)}
-                          title="Download Invoice PDF"
-                        >
-                          <Download size={13} /> PDF
-                        </button>
-                      </td>
+            <>
+              <div className="table-wrap desktop-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Client</th>
+                      <th>Amount</th>
+                      <th>PDF</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {data.recent_invoices.map((inv) => (
+                      <tr key={inv.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{inv.invoice_number}</div>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            {formatDate(inv.issue_date)}
+                          </div>
+                        </td>
+                        <td>{inv.customer_name}</td>
+                        <td style={{ fontWeight: 600 }}>{formatCurrency(inv.total_amount)}</td>
+                        <td>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleDownloadInvoice(inv.id)}
+                            title="Download Invoice PDF"
+                          >
+                            <Download size={13} /> PDF
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-cards">
+                {data.recent_invoices.map((inv) => (
+                  <div key={inv.id} className="m-card" style={{ padding: 12 }}>
+                    <div className="m-card-head">
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{inv.invoice_number}</div>
+                        <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                          {inv.customer_name} · {formatDate(inv.issue_date)}
+                        </div>
+                      </div>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleDownloadInvoice(inv.id)}
+                      >
+                        <Download size={13} /> {formatCurrency(inv.total_amount)}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           ) : (
             <div className="empty-state">
               No invoices generated yet. Complete a project to generate an invoice.
