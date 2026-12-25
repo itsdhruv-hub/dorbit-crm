@@ -3,6 +3,7 @@ import { formatDateTime } from './format';
 
 const SETTINGS_KEY = 'td_reminder_settings';
 const ALERTED_KEY = 'td_alerted_followups';
+export const DEFAULT_ADMIN_WHATSAPP = '919687567294';
 
 let audioCtx = null;
 
@@ -13,10 +14,14 @@ export function getReminderSettings() {
     return {
       soundEnabled: parsed.soundEnabled !== false,
       browserNotify: parsed.browserNotify !== false,
-      adminWhatsApp: parsed.adminWhatsApp || '',
+      adminWhatsApp: parsed.adminWhatsApp || DEFAULT_ADMIN_WHATSAPP,
     };
   } catch {
-    return { soundEnabled: true, browserNotify: true, adminWhatsApp: '' };
+    return {
+      soundEnabled: true,
+      browserNotify: true,
+      adminWhatsApp: DEFAULT_ADMIN_WHATSAPP,
+    };
   }
 }
 
@@ -120,6 +125,74 @@ export function markFollowUpsAlerted(leads) {
     map[l.id] = l.follow_up_at || 'due';
   }
   sessionStorage.setItem(ALERTED_KEY, JSON.stringify(map));
+}
+
+function toIcsUtcStamp(date) {
+  const iso = date.toISOString();
+  return iso.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcsText(value) {
+  return String(value || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+export function downloadFollowUpCalendarReminder({ name, phone, followUpAt, note }) {
+  if (!followUpAt) return false;
+  const start = new Date(followUpAt);
+  if (Number.isNaN(start.getTime())) return false;
+  const end = new Date(start.getTime() + 15 * 60 * 1000);
+  const now = new Date();
+
+  const summary = `Call ${name || 'Client'}${phone ? ` (${phone})` : ''} — Techno Dorbit CRM`;
+  const descriptionParts = [
+    phone ? `Phone / WhatsApp: ${phone}` : '',
+    note ? `Note: ${note}` : '',
+    'Reminder from Techno Dorbit CRM',
+  ].filter(Boolean);
+
+  const uid = `td-followup-${start.getTime()}-${Math.random().toString(36).slice(2, 8)}@technodorbit.com`;
+  const icsLines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Techno Dorbit//CRM Follow-up//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${toIcsUtcStamp(now)}`,
+    `DTSTART:${toIcsUtcStamp(start)}`,
+    `DTEND:${toIcsUtcStamp(end)}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(descriptionParts.join('\n'))}`,
+    'BEGIN:VALARM',
+    'TRIGGER:-PT0M',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${escapeIcsText(summary)}`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  const blob = new Blob([`${icsLines.join('\r\n')}\r\n`], {
+    type: 'text/calendar;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  const safeName = String(name || 'followup')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'followup';
+  anchor.href = url;
+  anchor.download = `call-${safeName}.ics`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 
 export function buildAdminWhatsAppReminderUrl(adminPhone, dueLeads) {

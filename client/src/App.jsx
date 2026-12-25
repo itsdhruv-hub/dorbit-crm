@@ -356,7 +356,7 @@ function AdminCrmApp() {
               <label className="form-label">Your WhatsApp Number for Due Reminders</label>
               <input
                 className="input"
-                placeholder="e.g. 919876543210"
+                placeholder="919687567294"
                 value={settingsForm.adminWhatsApp}
                 onChange={(e) =>
                   setSettingsForm({ ...settingsForm, adminWhatsApp: e.target.value })

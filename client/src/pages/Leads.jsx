@@ -17,10 +17,12 @@ import {
   MessageCircle,
   SlidersHorizontal,
   XOctagon,
+  CalendarPlus,
 } from 'lucide-react';
 import { api } from '../api/client';
 import Modal from '../components/Modal';
 import { sanitizeWhatsAppNumber } from '../utils/agreementContent';
+import { downloadFollowUpCalendarReminder } from '../utils/notifications';
 import {
   formatDate,
   formatDateTime,
@@ -964,7 +966,7 @@ export default function Leads({ onRefreshDue }) {
                 onChange={(e) => setFollowAt(e.target.value)}
               />
             </div>
-            <div className="form-field" style={{ marginBottom: 0 }}>
+            <div className="form-field">
               <label className="form-label">Call Note</label>
               <input
                 className="input"
@@ -972,6 +974,26 @@ export default function Leads({ onRefreshDue }) {
                 value={followNote}
                 onChange={(e) => setFollowNote(e.target.value)}
               />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={!followAt}
+                onClick={() =>
+                  downloadFollowUpCalendarReminder({
+                    name: followModal.name,
+                    phone: followModal.phone,
+                    followUpAt: followAt,
+                    note: followNote,
+                  })
+                }
+              >
+                <CalendarPlus size={14} /> Add Phone Alarm (.ics)
+              </button>
+              <span style={{ fontSize: 12, color: '#64748b' }}>
+                Saves a native calendar alarm on your phone even if browser is closed.
+              </span>
             </div>
           </form>
         </Modal>
