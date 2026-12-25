@@ -22,6 +22,13 @@ const STAGE_BADGE = {
   Completed: 'badge-green',
 };
 
+function shortScale(val) {
+  const num = Number(val || 0);
+  if (num >= 100000) return `${(num / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+  if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(Math.round(num));
+}
+
 export default function Dashboard({ onNavigate, onRefreshDue }) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [data, setData] = useState(null);
@@ -69,54 +76,36 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
   const earnings = data?.earnings || {};
   const expenses = data?.expenses || {};
   const series = data?.monthly_series || [];
-  const maxBar = Math.max(1, ...series.map((m) => Math.max(m.earnings, m.expenses)));
+  const rawMax = Math.max(0, ...series.map((m) => Math.max(m.earnings, m.expenses)));
+  const maxBar = rawMax > 0 ? rawMax : 1000;
   const currentYear = new Date().getFullYear();
   const yearOptions = [currentYear, currentYear - 1, currentYear - 2];
+  const dueFollowUps = data?.due_followups || [];
 
   return (
     <div>
-      {data?.due_followups?.length > 0 && (
-        <div className="due-banner">
-          <div className="due-banner-head">
-            <BellRing size={17} />
+      {/* Compact 1-Line Due Alert Strip */}
+      {dueFollowUps.length > 0 && (
+        <div className="leads-alert-strip">
+          <div className="leads-alert-text">
+            <BellRing size={16} />
             <span>
-              Follow-up Time Done — Call {data.due_followups.length} Client
-              {data.due_followups.length > 1 ? 's' : ''} Now
+              {dueFollowUps.length} Follow-up{dueFollowUps.length > 1 ? 's' : ''} Due — Call Client
+              {dueFollowUps.length > 1 ? 's' : ''} Now
             </span>
           </div>
-          <div className="due-items">
-            {data.due_followups.slice(0, 4).map((lead) => (
-              <div key={lead.id} className="due-item">
-                <div>
-                  <strong>{lead.name}</strong>{' '}
-                  <span style={{ color: '#64748b', fontSize: 13 }}>
-                    ({formatDateTime(lead.follow_up_at)})
-                  </span>
-                  {lead.follow_up_note && (
-                    <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
-                      Note: {lead.follow_up_note}
-                    </div>
-                  )}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <a href={`tel:${lead.phone}`} className="btn btn-secondary btn-sm">
-                    <Phone size={13} />
-                    {lead.phone}
-                  </a>
-                  <button
-                    className="btn btn-primary btn-sm"
-                    onClick={() => onNavigate('leads')}
-                  >
-                    Open Leads
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ borderColor: '#fca5a5', color: '#b91c1c' }}
+            onClick={() => onNavigate('leads')}
+          >
+            Open Leads <ArrowRight size={13} />
+          </button>
         </div>
       )}
 
-      {/* Earnings & Expenses Stat Cards */}
+      {/* Primary KPI Stat Cards */}
       <div className="stats-grid">
         <div className="card stat-card">
           <div>
@@ -125,7 +114,7 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
             <div className="stat-sub">Invoices dated today</div>
           </div>
           <div className="stat-icon" style={{ background: '#e0f2fe', color: '#0284c7' }}>
-            <IndianRupee size={20} />
+            <IndianRupee size={19} />
           </div>
         </div>
 
@@ -133,12 +122,10 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
           <div>
             <div className="stat-label">This Month&apos;s Earnings</div>
             <div className="stat-value">{formatCurrency(earnings.this_month)}</div>
-            <div className="stat-sub">
-              Expenses: {formatCurrency(expenses.this_month)}
-            </div>
+            <div className="stat-sub">Expenses: {formatCurrency(expenses.this_month)}</div>
           </div>
           <div className="stat-icon" style={{ background: '#ecfdf5', color: '#059669' }}>
-            <CalendarDays size={20} />
+            <CalendarDays size={19} />
           </div>
         </div>
 
@@ -146,12 +133,10 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
           <div>
             <div className="stat-label">This Year&apos;s Earnings</div>
             <div className="stat-value">{formatCurrency(earnings.this_year)}</div>
-            <div className="stat-sub">
-              All-time: {formatCurrency(earnings.total)}
-            </div>
+            <div className="stat-sub">All-time: {formatCurrency(earnings.total)}</div>
           </div>
-          <div className="stat-icon" style={{ background: '#cffafe', color: '#0891b2' }}>
-            <TrendingUp size={20} />
+          <div className="stat-icon" style={{ background: '#f0fdfa', color: '#0d9488' }}>
+            <TrendingUp size={19} />
           </div>
         </div>
 
@@ -164,19 +149,19 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
             </div>
           </div>
           <div className="stat-icon" style={{ background: '#fef3c7', color: '#d97706' }}>
-            <Receipt size={20} />
+            <Receipt size={19} />
           </div>
         </div>
       </div>
 
-      {/* Chart + Quick Agency Snapshot */}
+      {/* Chart + Agency Snapshot */}
       <div className="two-col">
         <div className="card panel">
           <div className="panel-header">
             <div>
               <h2 className="panel-title">Monthly Earnings vs Expenses ({year})</h2>
-              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
-                <span style={{ color: '#0ea5e9', fontWeight: 600 }}>■ Earnings</span>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+                <span style={{ color: '#0284c7', fontWeight: 600 }}>■ Earnings</span>
                 {'  ·  '}
                 <span style={{ color: '#94a3b8', fontWeight: 600 }}>■ Expenses</span>
               </div>
@@ -194,28 +179,42 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
             </select>
           </div>
 
-          <div className="chart-bars">
-            {series.map((m) => {
-              const earnH = Math.round((m.earnings / maxBar) * 155);
-              const expH = Math.round((m.expenses / maxBar) * 155);
-              return (
-                <div key={m.month} className="chart-col">
-                  <div className="chart-pair">
-                    <div
-                      className="bar-earn"
-                      style={{ height: `${Math.max(3, earnH)}px` }}
-                      title={`${m.label} Earnings: ${formatCurrency(m.earnings)}`}
-                    />
-                    <div
-                      className="bar-exp"
-                      style={{ height: `${Math.max(3, expH)}px` }}
-                      title={`${m.label} Expenses: ${formatCurrency(m.expenses)}`}
-                    />
+          <div className="chart-wrap">
+            <div className="chart-grid-lines" aria-hidden="true">
+              <div className="chart-grid-line">
+                <span>{shortScale(maxBar)}</span>
+              </div>
+              <div className="chart-grid-line">
+                <span>{shortScale(maxBar / 2)}</span>
+              </div>
+              <div className="chart-grid-line">
+                <span>0</span>
+              </div>
+            </div>
+
+            <div className="chart-bars">
+              {series.map((m) => {
+                const earnH = rawMax > 0 ? Math.round((m.earnings / maxBar) * 145) : 3;
+                const expH = rawMax > 0 ? Math.round((m.expenses / maxBar) * 145) : 3;
+                return (
+                  <div key={m.month} className="chart-col">
+                    <div className="chart-pair">
+                      <div
+                        className="bar-earn"
+                        style={{ height: `${Math.max(3, earnH)}px` }}
+                        title={`${m.label} Earnings: ${formatCurrency(m.earnings)}`}
+                      />
+                      <div
+                        className="bar-exp"
+                        style={{ height: `${Math.max(3, expH)}px` }}
+                        title={`${m.label} Expenses: ${formatCurrency(m.expenses)}`}
+                      />
+                    </div>
+                    <span className="chart-label">{m.label}</span>
                   </div>
-                  <span className="chart-label">{m.label}</span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -223,30 +222,79 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
           <div className="panel-header">
             <h2 className="panel-title">Agency Snapshot</h2>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="due-item" style={{ borderColor: '#e2e8f0' }}>
-              <span style={{ color: '#475569', fontSize: 13.5 }}>Open Leads</span>
-              <strong>{data?.counts?.open_leads ?? 0}</strong>
+          <div className="kv-list">
+            <div className="kv-row">
+              <span className="kv-label">Open Leads</span>
+              <span className="kv-value">{data?.counts?.open_leads ?? 0}</span>
             </div>
-            <div className="due-item" style={{ borderColor: '#e2e8f0' }}>
-              <span style={{ color: '#475569', fontSize: 13.5 }}>Total Customers</span>
-              <strong>{data?.counts?.total_customers ?? 0}</strong>
+            <div className="kv-row">
+              <span className="kv-label">Due Follow-ups</span>
+              <span
+                className="kv-value"
+                style={{ color: dueFollowUps.length > 0 ? '#dc2626' : '#0f172a' }}
+              >
+                {dueFollowUps.length}
+              </span>
             </div>
-            <div className="due-item" style={{ borderColor: '#e2e8f0' }}>
-              <span style={{ color: '#475569', fontSize: 13.5 }}>Active Projects</span>
-              <strong>{data?.counts?.active_projects ?? 0}</strong>
+            <div className="kv-row">
+              <span className="kv-label">Total Customers</span>
+              <span className="kv-value">{data?.counts?.total_customers ?? 0}</span>
             </div>
-            <div className="due-item" style={{ borderColor: '#e2e8f0' }}>
-              <span style={{ color: '#475569', fontSize: 13.5 }}>Completed Projects</span>
-              <strong>{data?.counts?.completed_projects ?? 0}</strong>
+            <div className="kv-row">
+              <span className="kv-label">Active Projects</span>
+              <span className="kv-value">{data?.counts?.active_projects ?? 0}</span>
             </div>
-            <div className="due-item" style={{ borderColor: '#e2e8f0' }}>
-              <span style={{ color: '#475569', fontSize: 13.5 }}>Partner Wallet Total</span>
-              <strong>{formatCurrency(data?.counts?.wallet_total)}</strong>
+            <div className="kv-row">
+              <span className="kv-label">Completed Projects</span>
+              <span className="kv-value">{data?.counts?.completed_projects ?? 0}</span>
+            </div>
+            <div className="kv-row">
+              <span className="kv-label">Partner Wallet Total</span>
+              <span className="kv-value">{formatCurrency(data?.counts?.wallet_total)}</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Due Follow-ups (Uniform Card) */}
+      {dueFollowUps.length > 0 && (
+        <div className="card panel" style={{ marginBottom: 20 }}>
+          <div className="panel-header">
+            <h2 className="panel-title">Follow-up Calls Due ({dueFollowUps.length})</h2>
+            <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('leads')}>
+              Manage Leads <ArrowRight size={13} />
+            </button>
+          </div>
+          <div className="kv-list">
+            {dueFollowUps.slice(0, 5).map((lead) => (
+              <div
+                key={lead.id}
+                className="kv-row"
+                style={{ gap: 12, flexWrap: 'wrap' }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, color: '#0f172a' }}>{lead.name}</div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    Due {formatDateTime(lead.follow_up_at)}
+                    {lead.follow_up_note ? ` · ${lead.follow_up_note}` : ''}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <a href={`tel:${lead.phone}`} className="btn btn-secondary btn-sm">
+                    <Phone size={13} /> {lead.phone}
+                  </a>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onNavigate('leads')}
+                  >
+                    Open
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Active Projects + Recent Invoices */}
       <div className="equal-two-col">
@@ -254,7 +302,7 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
           <div className="panel-header">
             <h2 className="panel-title">Current Active Projects</h2>
             <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('projects')}>
-              View All <ArrowRight size={14} />
+              View All <ArrowRight size={13} />
             </button>
           </div>
           {data?.active_projects?.length ? (
@@ -273,7 +321,7 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
                       <tr key={p.id}>
                         <td style={{ fontWeight: 600 }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <FolderKanban size={14} color="#0ea5e9" />
+                            <FolderKanban size={14} color="#0284c7" />
                             {p.title}
                           </span>
                         </td>
@@ -313,7 +361,7 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
           <div className="panel-header">
             <h2 className="panel-title">Recent Generated Invoices</h2>
             <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('projects')}>
-              Projects <ArrowRight size={14} />
+              Projects <ArrowRight size={13} />
             </button>
           </div>
           {data?.recent_invoices?.length ? (
@@ -325,7 +373,7 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
                       <th>Invoice</th>
                       <th>Client</th>
                       <th>Amount</th>
-                      <th>PDF</th>
+                      <th style={{ textAlign: 'right' }}>PDF</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -339,7 +387,7 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
                         </td>
                         <td>{inv.customer_name}</td>
                         <td style={{ fontWeight: 600 }}>{formatCurrency(inv.total_amount)}</td>
-                        <td>
+                        <td style={{ textAlign: 'right' }}>
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => handleDownloadInvoice(inv.id)}

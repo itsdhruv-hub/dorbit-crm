@@ -100,30 +100,24 @@ export default function Layout({
 
         <div className="sidebar-footer">
           {userEmail && (
-            <div
-              style={{
-                fontSize: 12,
-                color: '#475569',
-                fontWeight: 500,
-                marginBottom: 8,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-              title={userEmail}
-            >
-              {userEmail}
+            <div className="sidebar-user-row">
+              <span className="sidebar-user-email" title={userEmail}>
+                {userEmail}
+              </span>
+              {onSignOut && (
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost btn-sm"
+                  style={{ height: 28, padding: '0 6px', flexShrink: 0 }}
+                  onClick={onSignOut}
+                  title="Sign Out"
+                >
+                  <LogOut size={14} />
+                </button>
+              )}
             </div>
           )}
-          {onSignOut && (
-            <button
-              className="btn btn-secondary btn-sm"
-              style={{ width: '100%', marginBottom: 8 }}
-              onClick={onSignOut}
-            >
-              <LogOut size={14} /> Sign Out
-            </button>
-          )}
-          <div>Techno Dorbit &copy; {new Date().getFullYear()}</div>
+          <div className="sidebar-copy">Techno Dorbit &copy; {new Date().getFullYear()}</div>
         </div>
       </aside>
 
