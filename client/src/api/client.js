@@ -65,6 +65,22 @@ function serializeProjectServices(services = [], extraServices = []) {
   return [...baseNames, ...extras];
 }
 
+const ACTIVE_LEAD_STATUSES = ['New', 'Follow-up', 'Not Contactable'];
+
+function parseLeadOutcome(lead) {
+  if (!lead) return lead;
+  const rawNote = String(lead.follow_up_note || '');
+  const match = rawNote.match(/^\[Outcome:\s*([^\]]+)\]\s*(.*)$/s);
+  if (lead.status === 'Closed' && match) {
+    return {
+      ...lead,
+      status: match[1].trim(),
+      follow_up_note: match[2].trim(),
+    };
+  }
+  return lead;
+}
+
 export const api = {
   async getDashboard(selectedYear) {
     const year = Number(selectedYear) || new Date().getFullYear();
@@ -173,23 +189,30 @@ export const api = {
 
   // Leads
   async getLeads(params = {}) {
-    let q = supabase
+    const q = supabase
       .from('leads')
       .select('*')
       .neq('status', 'Deal Done')
       .order('created_at', { ascending: false });
 
-    if (params.status && params.status !== 'All') {
-      q = q.eq('status', params.status);
-    }
-
     const { data, error } = await q;
     throwIfError(error);
 
-    let rows = (data || []).map((l) => ({
-      ...l,
-      is_followup_due: isFollowUpDueLocal(l),
-    }));
+    let rows = (data || []).map((raw) => {
+      const l = parseLeadOutcome(raw);
+      return {
+        ...l,
+        is_followup_due: isFollowUpDueLocal(l),
+      };
+    });
+
+    if (params.status === 'Active') {
+      rows = rows.filter((l) => ACTIVE_LEAD_STATUSES.includes(l.status));
+    } else if (params.status === 'Due') {
+      rows = rows.filter((l) => l.is_followup_due);
+    } else if (params.status && params.status !== 'All') {
+      rows = rows.filter((l) => l.status === params.status);
+    }
 
     if (params.date) {
       rows = rows.filter((l) => localDateKeyFromIso(l.created_at) === params.date);
@@ -203,7 +226,8 @@ export const api = {
         (l) =>
           l.name?.toLowerCase().includes(term) ||
           l.phone?.toLowerCase().includes(term) ||
-          l.email?.toLowerCase().includes(term)
+          l.email?.toLowerCase().includes(term) ||
+          l.note?.toLowerCase().includes(term)
       );
     }
 
@@ -349,6 +373,47 @@ export const api = {
     }
 
     return { customer, project };
+  },
+
+  async updateLeadStatus(id, status, outcomeNote = '') {
+    const cleanNote = String(outcomeNote || '').trim();
+    const directPayload = {
+      status,
+      follow_up_at: null,
+      follow_up_note: cleanNote,
+    };
+
+    const { data, error } = await supabase
+      .from('leads')
+      .update(directPayload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (!error) {
+      const parsed = parseLeadOutcome(data);
+      return { ...parsed, is_followup_due: isFollowUpDueLocal(parsed) };
+    }
+
+    // Fallback when remote Supabase leads_status_check hasn't been expanded yet
+    if (String(error.message || '').includes('leads_status_check')) {
+      const encodedNote = `[Outcome: ${status}]${cleanNote ? ` ${cleanNote}` : ''}`;
+      const { data: fbData, error: fbErr } = await supabase
+        .from('leads')
+        .update({
+          status: 'Closed',
+          follow_up_at: null,
+          follow_up_note: encodedNote,
+        })
+        .eq('id', id)
+        .select()
+        .single();
+      throwIfError(fbErr);
+      const parsed = parseLeadOutcome(fbData);
+      return { ...parsed, is_followup_due: isFollowUpDueLocal(parsed) };
+    }
+
+    throwIfError(error);
   },
 
   async deleteLead(id) {
