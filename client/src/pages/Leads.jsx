@@ -8,7 +8,6 @@ import {
   Trash2,
   Edit3,
   BellRing,
-  XCircle,
   RotateCcw,
   Ban,
   PhoneOff,
@@ -23,6 +22,7 @@ import { api } from '../api/client';
 import Modal from '../components/Modal';
 import { sanitizeWhatsAppNumber } from '../utils/agreementContent';
 import {
+  formatDate,
   formatDateTime,
   isFollowUpDueLocal,
   toDateTimeLocalInput,
@@ -41,18 +41,16 @@ const STATUS_BADGE = {
   Closed: 'badge-slate',
 };
 
-const FILTER_TABS = [
-  { id: 'Active', label: 'Active' },
-  { id: 'Due', label: 'Due Now' },
-  { id: 'Follow-up', label: 'Follow-up' },
-  { id: 'Deal Close', label: 'Deal Close' },
-  { id: 'Not Interested', label: 'Not Interested' },
-  { id: 'Deal Cancel', label: 'Deal Cancel' },
-  { id: 'Not Contactable', label: 'Not Contactable' },
-  { id: 'Wrong Category', label: 'Wrong Category' },
-  { id: 'Out of Area', label: 'Out of Area' },
-  { id: 'Marketing / Job', label: 'Marketing / Job' },
-  { id: 'All', label: 'All Leads' },
+const OUTCOME_OPTIONS = [
+  'New',
+  'Follow-up',
+  'Deal Close',
+  'Not Interested',
+  'Deal Cancel',
+  'Not Contactable',
+  'Wrong Category',
+  'Out of Area',
+  'Marketing / Job',
 ];
 
 const JUSTDIAL_OUTCOMES = [
@@ -84,7 +82,8 @@ export default function Leads({ onRefreshDue }) {
   const [allLeads, setAllLeads] = useState([]);
   const [leads, setLeads] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [statusFilter, setStatusFilter] = useState('Active');
+  const [viewTab, setViewTab] = useState('Active'); // 'Active' | 'Due' | 'All'
+  const [outcomeFilter, setOutcomeFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('');
   const [monthFilter, setMonthFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -115,10 +114,12 @@ export default function Leads({ onRefreshDue }) {
   const [totalAmount, setTotalAmount] = useState('');
   const [advanceAmount, setAdvanceAmount] = useState('');
 
+  const effectiveStatus = outcomeFilter !== 'All' ? outcomeFilter : viewTab;
+
   const load = async () => {
     try {
       setPageError('');
-      const params = { status: statusFilter, search };
+      const params = { status: effectiveStatus, search };
       if (dateFilter) params.date = dateFilter;
       else if (monthFilter) params.month = monthFilter;
 
@@ -143,7 +144,7 @@ export default function Leads({ onRefreshDue }) {
 
   useEffect(() => {
     load();
-  }, [statusFilter, search, dateFilter, monthFilter]);
+  }, [effectiveStatus, search, dateFilter, monthFilter]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -155,21 +156,13 @@ export default function Leads({ onRefreshDue }) {
   const dueLeads = allLeads.filter(
     (l) => Boolean(l.is_followup_due) || isFollowUpDueLocal(l)
   );
+  const activeCount = allLeads.filter((l) =>
+    ['New', 'Follow-up', 'Not Contactable'].includes(l.status)
+  ).length;
 
   useEffect(() => {
     onRefreshDue?.(dueLeads.length);
   }, [tick, allLeads.length]);
-
-  const countForTab = (tabId) => {
-    if (tabId === 'All') return allLeads.length;
-    if (tabId === 'Due') return dueLeads.length;
-    if (tabId === 'Active') {
-      return allLeads.filter((l) =>
-        ['New', 'Follow-up', 'Not Contactable'].includes(l.status)
-      ).length;
-    }
-    return allLeads.filter((l) => l.status === tabId).length;
-  };
 
   const openAddLead = () => {
     setFormError('');
@@ -327,7 +320,8 @@ export default function Leads({ onRefreshDue }) {
   const clearDateFilters = () => {
     setDateFilter('');
     setMonthFilter('');
-    setStatusFilter('Active');
+    setViewTab('Active');
+    setOutcomeFilter('All');
     setSearch('');
   };
 
@@ -340,72 +334,42 @@ export default function Leads({ onRefreshDue }) {
     return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
   };
 
+  const hasFilters =
+    dateFilter || monthFilter || viewTab !== 'Active' || outcomeFilter !== 'All' || search;
+
   return (
     <div>
       {dueLeads.length > 0 && (
-        <div className="due-banner">
-          <div className="due-banner-head">
+        <div className="leads-alert-strip">
+          <div className="leads-alert-text">
             <BellRing size={17} />
             <span>
-              Follow-up Time Done! Call {dueLeads.length} Client
+              {dueLeads.length} Follow-up{dueLeads.length > 1 ? 's' : ''} Due — Call Client
               {dueLeads.length > 1 ? 's' : ''} Now
             </span>
           </div>
-          <div className="due-items">
-            {dueLeads.map((lead) => {
-              const waUrl = whatsAppUrlFor(lead);
-              return (
-                <div key={lead.id} className="due-item">
-                  <div>
-                    <strong>{lead.name}</strong>{' '}
-                    <span className="badge badge-red" style={{ marginLeft: 6 }}>
-                      Due: {formatDateTime(lead.follow_up_at)}
-                    </span>
-                    {lead.follow_up_note && (
-                      <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 3 }}>
-                        {lead.follow_up_note}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <a href={`tel:${lead.phone}`} className="btn btn-secondary btn-sm">
-                      <Phone size={13} /> {lead.phone}
-                    </a>
-                    {waUrl && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn btn-whatsapp btn-sm"
-                        title="Message on WhatsApp"
-                      >
-                        <MessageCircle size={13} /> WhatsApp
-                      </a>
-                    )}
-                    <button className="btn btn-warning btn-sm" onClick={() => openFollowUp(lead)}>
-                      <Clock size={13} /> Reschedule
-                    </button>
-                    <button className="btn btn-success btn-sm" onClick={() => openConvert(lead)}>
-                      <CheckCircle2 size={13} /> Deal Done
-                    </button>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => openOutcomeModal(lead)}
-                      title="Deal Close / Not Interested / Deal Cancel / More"
-                    >
-                      <SlidersHorizontal size={13} /> Status
-                    </button>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => clearFollowUp(lead.id)}
-                      title="Clear follow-up reminder"
-                    >
-                      <XCircle size={13} /> Clear
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+          <div style={{ display: 'flex', gap: 8 }}>
+            {viewTab !== 'Due' ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ borderColor: '#fca5a5', color: '#b91c1c' }}
+                onClick={() => {
+                  setOutcomeFilter('All');
+                  setViewTab('Due');
+                }}
+              >
+                Show Due Only
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setViewTab('Active')}
+              >
+                Show All Active
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -413,36 +377,78 @@ export default function Leads({ onRefreshDue }) {
       {pageError && <div className="error-text">{pageError}</div>}
 
       <div className="card panel">
-        {/* Justdial-style Filter Chips */}
-        <div className="lead-filter-strip" role="tablist" aria-label="Lead status filters">
-          {FILTER_TABS.map((tab) => {
-            const cnt = countForTab(tab.id);
-            const active = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                className={`lead-filter-chip ${active ? 'active' : ''}`}
-                onClick={() => setStatusFilter(tab.id)}
-              >
-                <span>{tab.label}</span>
-                {cnt > 0 && <span className="lead-filter-count">{cnt}</span>}
-              </button>
-            );
-          })}
+        {/* Clean 3-Tab Switcher + Add Lead */}
+        <div className="toolbar" style={{ marginBottom: 14 }}>
+          <div className="leads-tabs" style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              className={`leads-tab ${viewTab === 'Active' && outcomeFilter === 'All' ? 'active' : ''}`}
+              onClick={() => {
+                setOutcomeFilter('All');
+                setViewTab('Active');
+              }}
+            >
+              <span>Active</span>
+              <span className="leads-tab-count">{activeCount}</span>
+            </button>
+            <button
+              type="button"
+              className={`leads-tab ${viewTab === 'Due' && outcomeFilter === 'All' ? 'active' : ''}`}
+              onClick={() => {
+                setOutcomeFilter('All');
+                setViewTab('Due');
+              }}
+            >
+              <span>Due Now</span>
+              <span className={`leads-tab-count ${dueLeads.length > 0 ? 'due' : ''}`}>
+                {dueLeads.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`leads-tab ${viewTab === 'All' && outcomeFilter === 'All' ? 'active' : ''}`}
+              onClick={() => {
+                setOutcomeFilter('All');
+                setViewTab('All');
+              }}
+            >
+              <span>All Leads</span>
+              <span className="leads-tab-count">{allLeads.length}</span>
+            </button>
+          </div>
+
+          <button className="btn btn-primary" onClick={openAddLead}>
+            <Plus size={16} /> Add Lead
+          </button>
         </div>
 
+        {/* Compact Filter Bar */}
         <div className="toolbar">
-          <div className="toolbar-group">
-            <div className="search-box">
+          <div className="toolbar-group" style={{ width: '100%' }}>
+            <div className="search-box" style={{ flex: '1 1 220px' }}>
               <Search size={15} />
               <input
                 className="input"
-                placeholder="Search name, phone, email, note..."
+                style={{ width: '100%' }}
+                placeholder="Search name, phone, note..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+
+            <select
+              className="select compact"
+              value={outcomeFilter}
+              onChange={(e) => setOutcomeFilter(e.target.value)}
+              title="Filter by lead status or Justdial outcome"
+            >
+              <option value="All">All Statuses</option>
+              {OUTCOME_OPTIONS.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
 
             <input
               type="date"
@@ -468,7 +474,7 @@ export default function Leads({ onRefreshDue }) {
               }}
             />
 
-            {(dateFilter || monthFilter || statusFilter !== 'Active' || search) && (
+            {hasFilters && (
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={clearDateFilters}
@@ -478,10 +484,6 @@ export default function Leads({ onRefreshDue }) {
               </button>
             )}
           </div>
-
-          <button className="btn btn-primary" onClick={openAddLead}>
-            <Plus size={16} /> Add Lead
-          </button>
         </div>
 
         {loading ? (
@@ -496,12 +498,9 @@ export default function Leads({ onRefreshDue }) {
               <table>
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Phone / WhatsApp</th>
-                    <th>Email</th>
-                    <th>Added Date</th>
-                    <th>Status</th>
-                    <th>Follow-up / Remark</th>
+                    <th>Client</th>
+                    <th>Contact</th>
+                    <th>Status &amp; Follow-up</th>
                     <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
@@ -510,20 +509,25 @@ export default function Leads({ onRefreshDue }) {
                     const isDue = Boolean(lead.is_followup_due) || isFollowUpDueLocal(lead);
                     const waUrl = whatsAppUrlFor(lead);
                     return (
-                      <tr key={lead.id} className={isDue ? 'row-due' : ''}>
+                      <tr key={lead.id} className={isDue ? 'row-due-clean' : ''}>
                         <td>
                           <button
                             className="project-link-btn"
+                            style={{ fontSize: 14.5 }}
                             onClick={() => openOutcomeModal(lead)}
                             title="Open Lead Actions & Outcomes"
                           >
                             {lead.name}
                           </button>
                           {lead.note && (
-                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                            <div style={{ fontSize: 12.5, color: '#475569', marginTop: 3 }}>
                               {lead.note}
                             </div>
                           )}
+                          <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 3 }}>
+                            Added {formatDate(lead.created_at?.slice(0, 10))}
+                            {lead.email ? ` · ${lead.email}` : ''}
+                          </div>
                         </td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -536,7 +540,7 @@ export default function Leads({ onRefreshDue }) {
                                 target="_blank"
                                 rel="noreferrer"
                                 className="btn btn-whatsapp btn-sm"
-                                style={{ padding: '4px 7px' }}
+                                style={{ padding: '4px 8px' }}
                                 title="Chat on WhatsApp"
                               >
                                 <MessageCircle size={13} />
@@ -544,50 +548,37 @@ export default function Leads({ onRefreshDue }) {
                             )}
                           </div>
                         </td>
-                        <td style={{ color: '#475569' }}>{lead.email || '—'}</td>
-                        <td style={{ color: '#64748b', fontSize: 12.5, whiteSpace: 'nowrap' }}>
-                          {formatDateTime(lead.created_at)}
-                        </td>
                         <td>
-                          <button
-                            type="button"
-                            className={`badge ${STATUS_BADGE[lead.status] || 'badge-slate'}`}
-                            style={{ border: 'none', cursor: 'pointer' }}
-                            onClick={() => openOutcomeModal(lead)}
-                            title="Click to update status (Deal Close, Not Interested, Deal Cancel, etc.)"
-                          >
-                            {lead.status}
-                          </button>
-                        </td>
-                        <td>
-                          {lead.follow_up_at ? (
-                            <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className={`badge ${STATUS_BADGE[lead.status] || 'badge-slate'}`}
+                              style={{ border: 'none', cursor: 'pointer' }}
+                              onClick={() => openOutcomeModal(lead)}
+                            >
+                              {lead.status}
+                            </button>
+                            {lead.follow_up_at && (
                               <span className={`badge ${isDue ? 'badge-red' : 'badge-amber'}`}>
                                 <Clock size={12} />
-                                {isDue ? 'Call Now (Time Done)' : formatDateTime(lead.follow_up_at)}
+                                {isDue ? 'Call Now' : formatDateTime(lead.follow_up_at)}
                               </span>
-                              {lead.follow_up_note && (
-                                <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
-                                  {lead.follow_up_note}
-                                </div>
-                              )}
-                            </div>
-                          ) : lead.follow_up_note ? (
-                            <span style={{ fontSize: 12.5, color: '#475569' }}>
+                            )}
+                          </div>
+                          {lead.follow_up_note && (
+                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
                               {lead.follow_up_note}
-                            </span>
-                          ) : (
-                            <span style={{ color: '#94a3b8' }}>—</span>
+                            </div>
                           )}
                         </td>
                         <td>
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, alignItems: 'center' }}>
                             <button
-                              className="btn btn-warning btn-sm"
-                              onClick={() => openFollowUp(lead)}
-                              title="Set or reschedule follow-up call"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => openOutcomeModal(lead)}
+                              title="Follow-up, Deal Close, Not Interested, Deal Cancel..."
                             >
-                              <Clock size={13} /> Follow-up
+                              <SlidersHorizontal size={13} /> Update
                             </button>
                             <button
                               className="btn btn-success btn-sm"
@@ -595,13 +586,6 @@ export default function Leads({ onRefreshDue }) {
                               title="Mark deal done & move to Customers"
                             >
                               <CheckCircle2 size={13} /> Deal Done
-                            </button>
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => openOutcomeModal(lead)}
-                              title="More outcomes: Deal Close, Not Interested, Deal Cancel..."
-                            >
-                              <SlidersHorizontal size={13} /> Status
                             </button>
                             <button
                               className="btn btn-secondary btn-sm"
@@ -631,7 +615,7 @@ export default function Leads({ onRefreshDue }) {
                 const isDue = Boolean(lead.is_followup_due) || isFollowUpDueLocal(lead);
                 const waUrl = whatsAppUrlFor(lead);
                 return (
-                  <div key={lead.id} className={`m-card ${isDue ? 'row-due' : ''}`}>
+                  <div key={lead.id} className={`m-card ${isDue ? 'row-due-clean' : ''}`}>
                     <div className="m-card-head">
                       <div>
                         <button
@@ -642,7 +626,7 @@ export default function Leads({ onRefreshDue }) {
                           {lead.name}
                         </button>
                         {lead.note && (
-                          <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                          <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
                             {lead.note}
                           </div>
                         )}
@@ -674,47 +658,37 @@ export default function Leads({ onRefreshDue }) {
                           </a>
                         )}
                       </div>
-                      {lead.email && <div>Email: {lead.email}</div>}
                       <div style={{ fontSize: 12, color: '#64748b' }}>
-                        Added: {formatDateTime(lead.created_at)}
+                        Added {formatDate(lead.created_at?.slice(0, 10))}
+                        {lead.email ? ` · ${lead.email}` : ''}
                       </div>
-                      {lead.follow_up_at ? (
-                        <div style={{ marginTop: 4 }}>
+                      {lead.follow_up_at && (
+                        <div style={{ marginTop: 3 }}>
                           <span className={`badge ${isDue ? 'badge-red' : 'badge-amber'}`}>
                             <Clock size={12} />
-                            {isDue ? 'Call Now (Time Done)' : formatDateTime(lead.follow_up_at)}
+                            {isDue ? 'Call Now' : formatDateTime(lead.follow_up_at)}
                           </span>
-                          {lead.follow_up_note && (
-                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
-                              {lead.follow_up_note}
-                            </div>
-                          )}
                         </div>
-                      ) : lead.follow_up_note ? (
-                        <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
-                          Remark: {lead.follow_up_note}
+                      )}
+                      {lead.follow_up_note && (
+                        <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                          {lead.follow_up_note}
                         </div>
-                      ) : null}
+                      )}
                     </div>
 
                     <div className="m-card-actions">
                       <button
-                        className="btn btn-warning btn-sm"
-                        onClick={() => openFollowUp(lead)}
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => openOutcomeModal(lead)}
                       >
-                        <Clock size={13} /> Follow-up
+                        <SlidersHorizontal size={13} /> Update Status
                       </button>
                       <button
                         className="btn btn-success btn-sm"
                         onClick={() => openConvert(lead)}
                       >
                         <CheckCircle2 size={13} /> Deal Done
-                      </button>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => openOutcomeModal(lead)}
-                      >
-                        <SlidersHorizontal size={13} /> Status
                       </button>
                       <button
                         className="btn btn-secondary btn-sm"
@@ -744,7 +718,7 @@ export default function Leads({ onRefreshDue }) {
       {/* Justdial-style Lead Details & Status Outcomes Modal */}
       {outcomeModal && (
         <Modal
-          title={`Lead Actions — ${outcomeModal.name}`}
+          title={`Update Lead — ${outcomeModal.name}`}
           onClose={() => setOutcomeModal(null)}
           footer={
             <button className="btn btn-secondary" onClick={() => setOutcomeModal(null)}>
@@ -843,7 +817,7 @@ export default function Leads({ onRefreshDue }) {
                 }}
               >
                 <CheckCircle2 size={16} />
-                <span>Deal Done (Convert to Customer)</span>
+                <span>Deal Done (Convert)</span>
               </button>
 
               {JUSTDIAL_OUTCOMES.map((opt) => {

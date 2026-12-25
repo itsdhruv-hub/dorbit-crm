@@ -1003,46 +1003,68 @@ tr.row-due {
 }
 
 /* Justdial-style Lead Filter Chips & Outcome Panel */
-.lead-filter-strip {
+.leads-alert-strip {
+  background: #fff5f5;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #ef4444;
+  border-radius: var(--radius);
+  padding: 11px 16px;
+  margin-bottom: 16px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 6px;
-  margin-bottom: 14px;
-  scrollbar-width: thin;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.lead-filter-chip {
+.leads-alert-text {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #b91c1c;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.leads-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-muted);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.leads-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  padding: 7px 13px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
   color: #475569;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s;
 }
 
-.lead-filter-chip:hover {
-  border-color: var(--primary);
+.leads-tab:hover {
   color: var(--text);
 }
 
-.lead-filter-chip.active {
-  background: #e0f2fe;
-  border-color: #0ea5e9;
-  color: #0369a1;
+.leads-tab.active {
+  background: #ffffff;
+  color: #0284c7;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
-.lead-filter-count {
-  background: rgba(15, 23, 42, 0.08);
+.leads-tab-count {
+  background: rgba(15, 23, 42, 0.07);
   color: inherit;
   border-radius: 999px;
   padding: 1px 7px;
@@ -1050,9 +1072,22 @@ tr.row-due {
   font-weight: 700;
 }
 
-.lead-filter-chip.active .lead-filter-count {
-  background: #0284c7;
-  color: #ffffff;
+.leads-tab.active .leads-tab-count {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.leads-tab-count.due {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+tr.row-due-clean td:first-child {
+  box-shadow: inset 3px 0 0 #ef4444;
+}
+
+.m-card.row-due-clean {
+  border-left: 3px solid #ef4444;
 }
 
 .jd-outcome-panel {
