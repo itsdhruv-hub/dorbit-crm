@@ -445,7 +445,7 @@ button {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--text);
   font-size: 13.5px;
   outline: none;
@@ -457,6 +457,17 @@ button {
   height: 38px;
 }
 
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 15px 15px;
+  cursor: pointer;
+}
+
 .textarea {
   min-height: 76px;
   resize: vertical;
@@ -464,12 +475,12 @@ button {
 
 .search-box .input {
   padding-left: 34px;
-  width: 240px;
+  width: 295px;
 }
 
 .select.compact {
   width: auto;
-  min-width: 150px;
+  min-width: 148px;
 }
 
 .input:focus,
@@ -603,6 +614,26 @@ td {
   padding: 13px 14px;
   border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.sub-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+  flex-wrap: nowrap;
 }
 
 tbody tr {

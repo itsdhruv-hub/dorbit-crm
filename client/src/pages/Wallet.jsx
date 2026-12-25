@@ -250,13 +250,13 @@ export default function Wallet() {
                       <td>
                         <span className="badge badge-blue">{entry.entry_month}</span>
                       </td>
-                      <td style={{ color: '#64748b' }}>{formatDate(entry.entry_date)}</td>
-                      <td style={{ fontWeight: 700, color: '#059669' }}>
+                      <td className="nowrap" style={{ color: '#64748b' }}>{formatDate(entry.entry_date)}</td>
+                      <td className="nowrap" style={{ fontWeight: 700, color: '#059669' }}>
                         + {formatCurrency(entry.amount)}
                       </td>
                       <td style={{ color: '#475569' }}>{entry.note || '—'}</td>
-                      <td>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => openEdit(entry)}

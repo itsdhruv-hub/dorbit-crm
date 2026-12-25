@@ -424,12 +424,13 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                               value={p.stage}
                               onChange={(e) => handleStageChange(p.id, e.target.value)}
                               style={{
-                                background: stStyle.bg,
+                                backgroundColor: stStyle.bg,
                                 color: stStyle.color,
                                 fontWeight: 600,
                                 borderColor: 'transparent',
-                                minWidth: 132,
-                                padding: '6px 10px',
+                                minWidth: 136,
+                                height: 34,
+                                padding: '5px 30px 5px 10px',
                               }}
                             >
                               {STAGES.map((st) => (
@@ -439,7 +440,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                               ))}
                             </select>
                           </td>
-                          <td>
+                          <td className="nowrap">
                             {adv > 0 || tot > 0 ? (
                               <div style={{ fontSize: 12.5 }}>
                                 {adv > 0 && (
@@ -482,8 +483,8 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                               </span>
                             )}
                           </td>
-                          <td>
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                          <td style={{ textAlign: 'right' }}>
+                            <div className="table-actions">
                               <button
                                 className="btn btn-secondary btn-sm"
                                 onClick={() => onSelectProject?.(p.id)}

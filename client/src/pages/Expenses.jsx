@@ -201,13 +201,13 @@ export default function Expenses() {
                       <td>
                         <span className="badge badge-slate">{exp.category}</span>
                       </td>
-                      <td style={{ color: '#64748b' }}>{formatDate(exp.expense_date)}</td>
-                      <td style={{ fontWeight: 700, color: '#dc2626' }}>
+                      <td className="nowrap" style={{ color: '#64748b' }}>{formatDate(exp.expense_date)}</td>
+                      <td className="nowrap" style={{ fontWeight: 700, color: '#dc2626' }}>
                         {formatCurrency(exp.amount)}
                       </td>
                       <td style={{ color: '#475569' }}>{exp.note || '—'}</td>
-                      <td>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => openEdit(exp)}

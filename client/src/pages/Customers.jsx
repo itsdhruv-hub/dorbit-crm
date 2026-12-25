@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Tags, Edit3, Trash2, FolderPlus, FolderOpen, Eye } from 'lucide-react';
+import { Plus, Search, Tags, Edit3, Trash2, FolderPlus, FolderOpen, Eye, MessageCircle } from 'lucide-react';
 import { api } from '../api/client';
 import { uploadCustomerIdProof } from '../api/agreements';
 import Modal from '../components/Modal';
 import CustomerDetail from './CustomerDetail';
+import { sanitizeWhatsAppNumber } from '../utils/agreementContent';
 import { formatDate, todayDateKey } from '../utils/format';
 
 const COLOR_PRESETS = ['#0EA5E9', '#10B981', '#06B6D4', '#2563EB', '#6366F1', '#F59E0B', '#EC4899'];
@@ -244,7 +245,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
             <Search size={15} />
             <input
               className="input"
-              placeholder="Search name, phone, or project (abc.com)..."
+              placeholder="Search customer, phone, or project..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -285,13 +286,11 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
             <table>
               <thead>
                 <tr>
-                  <th>Customer Name</th>
+                  <th>Customer</th>
                   <th>Project / Website</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                  <th>Categories / Work</th>
+                  <th>Contact</th>
+                  <th>Categories</th>
                   <th>Projects</th>
-                  <th>Added</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
@@ -302,33 +301,56 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
                     : c.category_name
                       ? [c.category_name]
                       : [];
+                  const waNum = sanitizeWhatsAppNumber(c.phone);
+                  const showCompany =
+                    c.company_name &&
+                    c.company_name.trim().toLowerCase() !==
+                      String(c.display_project_name || '').trim().toLowerCase();
                   return (
                     <tr key={c.id}>
                       <td>
                         <button
                           className="project-link-btn"
+                          style={{ fontSize: 14.5 }}
                           onClick={() => onSelectCustomer?.(c.id)}
                           title="Open Customer Details & Client Agreement"
                         >
                           {c.name}
                         </button>
-                        {c.company_name && (
-                          <div style={{ fontSize: 12, color: '#64748b' }}>{c.company_name}</div>
-                        )}
+                        {showCompany && <div className="sub-meta">{c.company_name}</div>}
+                        <div className="sub-meta" style={{ color: '#94a3b8', fontSize: 11.5 }}>
+                          Added {formatDate(c.created_at?.slice(0, 10))}
+                          {c.email ? ` · ${c.email}` : ''}
+                        </div>
                       </td>
                       <td>
                         {c.display_project_name ? (
-                          <span className="badge badge-slate">{c.display_project_name}</span>
+                          <span style={{ fontWeight: 500, color: '#334155' }}>
+                            {c.display_project_name}
+                          </span>
                         ) : (
                           <span style={{ color: '#94a3b8' }}>—</span>
                         )}
                       </td>
-                      <td>
-                        <a href={`tel:${c.phone}`} className="phone-link">
-                          {c.phone}
-                        </a>
+                      <td className="nowrap">
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <a href={`tel:${c.phone}`} className="phone-link">
+                            {c.phone}
+                          </a>
+                          {waNum && (
+                            <a
+                              href={`https://wa.me/${waNum}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-whatsapp btn-sm"
+                              style={{ padding: '0 8px', height: 28 }}
+                              title="Chat on WhatsApp"
+                            >
+                              <MessageCircle size={13} />
+                            </a>
+                          )}
+                        </div>
                       </td>
-                      <td style={{ color: '#475569' }}>{c.email || '—'}</td>
                       <td>
                         {svcList.length > 0 ? (
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -349,7 +371,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
                           <span className="badge badge-slate">Uncategorized</span>
                         )}
                       </td>
-                      <td>
+                      <td className="nowrap">
                         {c.latest_project_id ? (
                           <button
                             className="btn btn-secondary btn-sm"
@@ -362,9 +384,8 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
                           <span style={{ color: '#94a3b8' }}>0</span>
                         )}
                       </td>
-                      <td style={{ color: '#64748b' }}>{formatDate(c.created_at?.slice(0, 10))}</td>
-                      <td>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => onSelectCustomer?.(c.id)}
@@ -377,7 +398,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
                             onClick={() => openCreateProjectForCustomer(c)}
                             title="Start a new project for this customer"
                           >
-                            <FolderPlus size={13} /> + Project
+                            <FolderPlus size={13} /> Project
                           </button>
                           <button
                             className="btn btn-secondary btn-sm"

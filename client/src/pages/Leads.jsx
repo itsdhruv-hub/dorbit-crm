@@ -573,8 +573,8 @@ export default function Leads({ onRefreshDue }) {
                             </div>
                           )}
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, alignItems: 'center' }}>
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="table-actions">
                             <button
                               className="btn btn-secondary btn-sm"
                               onClick={() => openOutcomeModal(lead)}
