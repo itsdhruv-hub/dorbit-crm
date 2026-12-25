@@ -18,8 +18,12 @@ import {
   SlidersHorizontal,
   XOctagon,
   CalendarPlus,
+  RefreshCw,
+  Copy,
+  Check,
+  Building2,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, JUSTDIAL_WEBHOOK_URL } from '../api/client';
 import Modal from '../components/Modal';
 import { sanitizeWhatsAppNumber } from '../utils/agreementContent';
 import { downloadFollowUpCalendarReminder } from '../utils/notifications';
@@ -116,6 +120,11 @@ export default function Leads({ onRefreshDue }) {
   const [totalAmount, setTotalAmount] = useState('');
   const [advanceAmount, setAdvanceAmount] = useState('');
 
+  // Justdial Auto-Sync Setup modal
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [syncTestMsg, setSyncTestMsg] = useState('');
+
   const effectiveStatus = outcomeFilter !== 'All' ? outcomeFilter : viewTab;
 
   const load = async () => {
@@ -151,9 +160,12 @@ export default function Leads({ onRefreshDue }) {
   useEffect(() => {
     const id = setInterval(() => {
       setTick((t) => t + 1);
-    }, 30000);
+      if (typeof document === 'undefined' || !document.hidden) {
+        load();
+      }
+    }, 20000);
     return () => clearInterval(id);
-  }, []);
+  }, [effectiveStatus, search, dateFilter, monthFilter]);
 
   const dueLeads = allLeads.filter(
     (l) => Boolean(l.is_followup_due) || isFollowUpDueLocal(l)
@@ -419,9 +431,21 @@ export default function Leads({ onRefreshDue }) {
             </button>
           </div>
 
-          <button className="btn btn-primary" onClick={openAddLead}>
-            <Plus size={16} /> Add Lead
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setSyncTestMsg('');
+                setSyncModalOpen(true);
+              }}
+            >
+              <RefreshCw size={15} /> Justdial Auto-Sync
+            </button>
+            <button className="btn btn-primary" onClick={openAddLead}>
+              <Plus size={16} /> Add Lead
+            </button>
+          </div>
         </div>
 
         {/* Compact Filter Bar */}
@@ -513,14 +537,24 @@ export default function Leads({ onRefreshDue }) {
                     return (
                       <tr key={lead.id} className={isDue ? 'row-due-clean' : ''}>
                         <td>
-                          <button
-                            className="project-link-btn"
-                            style={{ fontSize: 14.5 }}
-                            onClick={() => openOutcomeModal(lead)}
-                            title="Open Lead Actions & Outcomes"
-                          >
-                            {lead.name}
-                          </button>
+                          <div>
+                            <button
+                              className="project-link-btn"
+                              style={{ fontSize: 14.5 }}
+                              onClick={() => openOutcomeModal(lead)}
+                              title="Open Lead Actions & Details"
+                            >
+                              {lead.name}
+                            </button>
+                            {lead.source === 'Justdial' && (
+                              <span className="jd-source-pill">Justdial</span>
+                            )}
+                          </div>
+                          {(lead.company_name || lead.city_area) && (
+                            <div style={{ fontSize: 12, color: '#0369a1', fontWeight: 500, marginTop: 2 }}>
+                              {[lead.company_name, lead.city_area].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
                           {lead.note && (
                             <div style={{ fontSize: 12.5, color: '#475569', marginTop: 3 }}>
                               {lead.note}
@@ -532,23 +566,27 @@ export default function Leads({ onRefreshDue }) {
                           </div>
                         </td>
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <a href={`tel:${lead.phone}`} className="phone-link">
-                              {lead.phone}
-                            </a>
-                            {waUrl && (
-                              <a
-                                href={waUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="btn btn-whatsapp btn-sm"
-                                style={{ padding: '4px 8px' }}
-                                title="Chat on WhatsApp"
-                              >
-                                <MessageCircle size={13} />
+                          {lead.phone ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <a href={`tel:${lead.phone}`} className="phone-link">
+                                {lead.phone}
                               </a>
-                            )}
-                          </div>
+                              {waUrl && (
+                                <a
+                                  href={waUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="btn btn-whatsapp btn-sm"
+                                  style={{ padding: '4px 8px' }}
+                                  title="Chat on WhatsApp"
+                                >
+                                  <MessageCircle size={13} />
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: 12.5, color: '#94a3b8' }}>Not unlocked</span>
+                          )}
                         </td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -620,13 +658,23 @@ export default function Leads({ onRefreshDue }) {
                   <div key={lead.id} className={`m-card ${isDue ? 'row-due-clean' : ''}`}>
                     <div className="m-card-head">
                       <div>
-                        <button
-                          className="project-link-btn"
-                          style={{ fontSize: 15.5 }}
-                          onClick={() => openOutcomeModal(lead)}
-                        >
-                          {lead.name}
-                        </button>
+                        <div>
+                          <button
+                            className="project-link-btn"
+                            style={{ fontSize: 15.5 }}
+                            onClick={() => openOutcomeModal(lead)}
+                          >
+                            {lead.name}
+                          </button>
+                          {lead.source === 'Justdial' && (
+                            <span className="jd-source-pill">Justdial</span>
+                          )}
+                        </div>
+                        {(lead.company_name || lead.city_area) && (
+                          <div style={{ fontSize: 12, color: '#0369a1', fontWeight: 500, marginTop: 2 }}>
+                            {[lead.company_name, lead.city_area].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
                         {lead.note && (
                           <div style={{ fontSize: 12.5, color: '#475569', marginTop: 2 }}>
                             {lead.note}
@@ -645,9 +693,13 @@ export default function Leads({ onRefreshDue }) {
 
                     <div className="m-card-meta">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                        <a href={`tel:${lead.phone}`} className="phone-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <Phone size={13} /> {lead.phone}
-                        </a>
+                        {lead.phone ? (
+                          <a href={`tel:${lead.phone}`} className="phone-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <Phone size={13} /> {lead.phone}
+                          </a>
+                        ) : (
+                          <span style={{ fontSize: 12.5, color: '#94a3b8' }}>Number locked on Justdial</span>
+                        )}
                         {waUrl && (
                           <a
                             href={waUrl}
@@ -741,9 +793,11 @@ export default function Leads({ onRefreshDue }) {
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <a href={`tel:${outcomeModal.phone}`} className="btn btn-secondary btn-sm">
-                <Phone size={13} /> Call
-              </a>
+              {outcomeModal.phone && (
+                <a href={`tel:${outcomeModal.phone}`} className="btn btn-secondary btn-sm">
+                  <Phone size={13} /> {outcomeModal.phone}
+                </a>
+              )}
               {whatsAppUrlFor(outcomeModal) && (
                 <a
                   href={whatsAppUrlFor(outcomeModal)}
@@ -767,6 +821,56 @@ export default function Leads({ onRefreshDue }) {
               </button>
             </div>
           </div>
+
+          {(outcomeModal.source === 'Justdial' ||
+            Object.keys(outcomeModal.jd_details || {}).length > 0) && (
+            <div className="jd-biz-card">
+              <div className="jd-biz-title">
+                <Building2 size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                Justdial Basic &amp; Business Details
+              </div>
+              {(() => {
+                const jd = outcomeModal.jd_details || {};
+                const rows = [
+                  ['Business / Company', jd.company_name],
+                  ['Role', jd.business_role],
+                  ['City / Area', jd.location],
+                  ['Years in Business', jd.years_in_business],
+                  ['Rating / Type', [jd.rating, jd.b2b].filter(Boolean).join(' · ')],
+                  ['Recently Enquired', jd.recently_enquired_for],
+                  ['Categories Deals With', jd.categories_deals_with],
+                  ['Enquiry Source', jd.enquiry_source],
+                  ['Query', jd.query],
+                ].filter(([, val]) => Boolean(val));
+
+                if (rows.length === 0) {
+                  return (
+                    <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                      No extra business details available from Justdial.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="jd-biz-grid">
+                    {rows.map(([label, val]) => (
+                      <div
+                        key={label}
+                        style={
+                          label === 'Categories Deals With' || label === 'Query'
+                            ? { gridColumn: '1 / -1' }
+                            : undefined
+                        }
+                      >
+                        <div className="jd-biz-item-label">{label}</div>
+                        <div className="jd-biz-item-val">{val}</div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
 
           <div className="lead-primary-actions">
             <button
@@ -1088,6 +1192,99 @@ export default function Leads({ onRefreshDue }) {
               </>
             )}
           </form>
+        </Modal>
+      )}
+
+      {/* Justdial Auto-Sync Setup Modal */}
+      {syncModalOpen && (
+        <Modal
+          title="Justdial Automatic Lead Sync"
+          onClose={() => setSyncModalOpen(false)}
+          footer={
+            <button className="btn btn-secondary" onClick={() => setSyncModalOpen(false)}>
+              Close
+            </button>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="jd-biz-card" style={{ marginBottom: 0 }}>
+              <div className="jd-biz-title">1. Instant Chrome Auto-Sync (Includes View Info Details)</div>
+              <p style={{ margin: '0 0 8px', fontSize: 13, color: '#334155', lineHeight: 1.45 }}>
+                Captures incoming Justdial leads, unlocked numbers, and{' '}
+                <strong>Business Owner Details (View Info)</strong> automatically while your
+                Justdial Enquiries tab is open in Chrome:
+              </p>
+              <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: '#475569', lineHeight: 1.65 }}>
+                <li>
+                  Open Chrome and go to <code>chrome://extensions</code>
+                </li>
+                <li>
+                  Turn ON <strong>Developer mode</strong> (top-right toggle)
+                </li>
+                <li>
+                  Click <strong>Load unpacked</strong> and select the folder:{' '}
+                  <code>justdial-chrome-extension</code> inside your CRM project
+                </li>
+                <li>
+                  Keep your Justdial Enquiries tab open — new leads &amp; View Info details sync
+                  automatically into Leads every few seconds
+                </li>
+              </ol>
+            </div>
+
+            <div className="jd-biz-card" style={{ marginBottom: 0 }}>
+              <div className="jd-biz-title">2. 24/7 Server Webhook URL (Justdial CRM Integration)</div>
+              <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>
+                Share this URL with your Justdial Account Manager to push every new enquiry
+                directly from Justdial servers 24/7 even when Chrome is closed:
+              </p>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+                <input
+                  className="input"
+                  readOnly
+                  value={JUSTDIAL_WEBHOOK_URL}
+                  style={{ fontSize: 12 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(JUSTDIAL_WEBHOOK_URL);
+                    setCopiedWebhook(true);
+                    setTimeout(() => setCopiedWebhook(false), 2000);
+                  }}
+                >
+                  {copiedWebhook ? <Check size={14} /> : <Copy size={14} />}
+                  {copiedWebhook ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  setSyncTestMsg('Checking live webhook...');
+                  try {
+                    const r = await fetch(JUSTDIAL_WEBHOOK_URL, { method: 'GET' });
+                    const d = await r.json();
+                    if (r.ok && d?.ok) {
+                      setSyncTestMsg('Webhook endpoint is LIVE and ready to receive Justdial leads.');
+                    } else {
+                      setSyncTestMsg(d?.error || `HTTP ${r.status}`);
+                    }
+                  } catch (e) {
+                    setSyncTestMsg(e.message || 'Could not reach webhook');
+                  }
+                }}
+              >
+                <RefreshCw size={13} /> Test Live Webhook Endpoint
+              </button>
+              {syncTestMsg && (
+                <div style={{ marginTop: 8, fontSize: 12.5, color: '#059669', fontWeight: 500 }}>
+                  {syncTestMsg}
+                </div>
+              )}
+            </div>
+          </div>
         </Modal>
       )}
     </div>

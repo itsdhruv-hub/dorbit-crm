@@ -66,19 +66,82 @@ function serializeProjectServices(services = [], extraServices = []) {
 }
 
 const ACTIVE_LEAD_STATUSES = ['New', 'Follow-up', 'Not Contactable'];
+const JD_TAG_RE = /\[JD_DATA\]([\s\S]*?)\[\/JD_DATA\]/;
+const OUTCOME_TAG_RE = /^\[Outcome:\s*([^\]]+)\]\s*/;
+
+export const JUSTDIAL_WEBHOOK_URL =
+  'https://dorbit-crm.vercel.app/api/justdial-webhook?token=td-jd-2026-9687567294';
+
+function stripEmptyObj(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    const val = v === null || v === undefined ? '' : String(v).trim();
+    if (val) out[k] = val;
+  }
+  return out;
+}
 
 function parseLeadOutcome(lead) {
   if (!lead) return lead;
-  const rawNote = String(lead.follow_up_note || '');
-  const match = rawNote.match(/^\[Outcome:\s*([^\]]+)\]\s*(.*)$/s);
-  if (lead.status === 'Closed' && match) {
-    return {
-      ...lead,
-      status: match[1].trim(),
-      follow_up_note: match[2].trim(),
-    };
+  let text = String(lead.follow_up_note || '');
+  let parsedStatus = lead.status;
+  let jd =
+    lead.jd_details && typeof lead.jd_details === 'object' ? { ...lead.jd_details } : {};
+
+  const outMatch = text.match(OUTCOME_TAG_RE);
+  if (outMatch) {
+    if (lead.status === 'Closed') {
+      parsedStatus = outMatch[1].trim();
+    }
+    text = text.slice(outMatch[0].length);
   }
-  return lead;
+
+  const jdMatch = text.match(JD_TAG_RE);
+  if (jdMatch) {
+    try {
+      const parsedJd = JSON.parse(jdMatch[1]);
+      if (parsedJd && typeof parsedJd === 'object') {
+        jd = { ...parsedJd, ...jd };
+      }
+    } catch {
+      // ignore malformed tag
+    }
+    text = text.replace(JD_TAG_RE, '').trim();
+  }
+
+  const cleanJd = stripEmptyObj({
+    ...jd,
+    company_name: lead.company_name || jd.company_name,
+    location: lead.city_area || jd.location,
+  });
+
+  const source = lead.source === 'Justdial' || cleanJd.source === 'Justdial' ? 'Justdial' : 'Manual';
+
+  return {
+    ...lead,
+    status: parsedStatus,
+    follow_up_note: text.trim(),
+    source,
+    company_name: cleanJd.company_name || '',
+    city_area: cleanJd.location || '',
+    jd_details: cleanJd,
+  };
+}
+
+function buildFollowUpNoteWithMeta({ existingRawNote, outcomeStatus, noteText }) {
+  const parsed = parseLeadOutcome({ status: 'Closed', follow_up_note: existingRawNote || '' });
+  const parts = [];
+  if (outcomeStatus) {
+    parts.push(`[Outcome: ${outcomeStatus}]`);
+  }
+  const cleanJd = stripEmptyObj(parsed.jd_details);
+  if (Object.keys(cleanJd).length > 0) {
+    parts.push(`[JD_DATA]${JSON.stringify(cleanJd)}[/JD_DATA]`);
+  }
+  if (String(noteText || '').trim()) {
+    parts.push(String(noteText || '').trim());
+  }
+  return parts.join(' ').trim();
 }
 
 export const api = {
@@ -419,7 +482,9 @@ export const api = {
           l.name?.toLowerCase().includes(term) ||
           l.phone?.toLowerCase().includes(term) ||
           l.email?.toLowerCase().includes(term) ||
-          l.note?.toLowerCase().includes(term)
+          l.note?.toLowerCase().includes(term) ||
+          l.company_name?.toLowerCase().includes(term) ||
+          l.city_area?.toLowerCase().includes(term)
       );
     }
 
@@ -481,15 +546,33 @@ export const api = {
   },
 
   async scheduleFollowUp(id, body) {
+    const { data: existingRow } = await supabase
+      .from('leads')
+      .select('follow_up_note')
+      .eq('id', id)
+      .single();
+
     let payload;
     if (body.clear) {
-      payload = { follow_up_at: null, follow_up_note: '', status: 'New' };
+      payload = {
+        follow_up_at: null,
+        follow_up_note: buildFollowUpNoteWithMeta({
+          existingRawNote: existingRow?.follow_up_note,
+          outcomeStatus: '',
+          noteText: '',
+        }),
+        status: 'New',
+      };
     } else {
       const followIso = toIsoFromLocalDateTime(body.follow_up_at);
       if (!followIso) throw new Error('Follow-up date and time are required.');
       payload = {
         follow_up_at: followIso,
-        follow_up_note: (body.follow_up_note || '').trim(),
+        follow_up_note: buildFollowUpNoteWithMeta({
+          existingRawNote: existingRow?.follow_up_note,
+          outcomeStatus: '',
+          noteText: body.follow_up_note || '',
+        }),
         status: 'Follow-up',
       };
     }
@@ -501,7 +584,8 @@ export const api = {
       .select()
       .single();
     throwIfError(error);
-    return { ...data, is_followup_due: isFollowUpDueLocal(data) };
+    const parsed = parseLeadOutcome(data);
+    return { ...parsed, is_followup_due: isFollowUpDueLocal(parsed) };
   },
 
   async convertLead(id, body) {
@@ -569,10 +653,20 @@ export const api = {
 
   async updateLeadStatus(id, status, outcomeNote = '') {
     const cleanNote = String(outcomeNote || '').trim();
+    const { data: existingRow } = await supabase
+      .from('leads')
+      .select('follow_up_note')
+      .eq('id', id)
+      .single();
+
     const directPayload = {
       status,
       follow_up_at: null,
-      follow_up_note: cleanNote,
+      follow_up_note: buildFollowUpNoteWithMeta({
+        existingRawNote: existingRow?.follow_up_note,
+        outcomeStatus: '',
+        noteText: cleanNote,
+      }),
     };
 
     const { data, error } = await supabase
@@ -589,7 +683,11 @@ export const api = {
 
     // Fallback when remote Supabase leads_status_check hasn't been expanded yet
     if (String(error.message || '').includes('leads_status_check')) {
-      const encodedNote = `[Outcome: ${status}]${cleanNote ? ` ${cleanNote}` : ''}`;
+      const encodedNote = buildFollowUpNoteWithMeta({
+        existingRawNote: existingRow?.follow_up_note,
+        outcomeStatus: status,
+        noteText: cleanNote,
+      });
       const { data: fbData, error: fbErr } = await supabase
         .from('leads')
         .update({

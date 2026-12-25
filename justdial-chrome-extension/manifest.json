@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Techno Dorbit CRM — Justdial Auto-Sync",
+  "version": "1.0.0",
+  "description": "Automatically syncs incoming Justdial leads, phone numbers, and View Info Business Owner Details into Techno Dorbit CRM.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": [
+    "https://*.justdial.com/*",
+    "https://dorbit-crm.vercel.app/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://*.justdial.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Techno Dorbit Justdial Sync"
+  }
+}

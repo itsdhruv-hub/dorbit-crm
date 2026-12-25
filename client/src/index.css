@@ -1209,6 +1209,58 @@ tr.row-due-clean td:first-child {
   cursor: not-allowed;
 }
 
+.jd-source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+  margin-left: 7px;
+  vertical-align: middle;
+}
+
+.jd-biz-card {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.jd-biz-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.jd-biz-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  font-size: 12.5px;
+}
+
+.jd-biz-item-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.jd-biz-item-val {
+  color: var(--text);
+  font-weight: 600;
+  margin-top: 1px;
+  word-break: break-word;
+}
+
 /* Invoices, Services, Links, Details */
 .invoice-item-row {
   display: grid;
@@ -1629,7 +1681,8 @@ tr.row-due-clean td:first-child {
   .form-grid,
   .agreement-meta-grid,
   .lead-primary-actions,
-  .jd-outcome-grid {
+  .jd-outcome-grid,
+  .jd-biz-grid {
     grid-template-columns: 1fr;
     gap: 10px;
   }

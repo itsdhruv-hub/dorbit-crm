@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Techno Dorbit — Justdial Sync</title>
+    <style>
+      body {
+        width: 310px;
+        margin: 0;
+        padding: 14px;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: #0f172a;
+        background: #f8fafc;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 12px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      p {
+        margin: 0 0 10px;
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.4;
+      }
+      label.toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        margin-bottom: 10px;
+        cursor: pointer;
+      }
+      input[type='text'] {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 9px;
+        border: 1px solid #e2e8f0;
+        border-radius: 7px;
+        font-size: 11.5px;
+        margin-bottom: 10px;
+      }
+      button {
+        width: 100%;
+        padding: 9px 12px;
+        border: none;
+        border-radius: 8px;
+        background: #0284c7;
+        color: #fff;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      .status {
+        margin-top: 9px;
+        font-size: 11.5px;
+        color: #059669;
+        line-height: 1.4;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Techno Dorbit — Justdial Sync</h1>
+      <p>Automatically sends Justdial enquiries &amp; View Info Business Owner Details to your CRM.</p>
+
+      <label class="toggle">
+        <input id="autoSync" type="checkbox" checked />
+        Auto-sync while Justdial tab is open
+      </label>
+
+      <input id="webhookUrl" type="text" placeholder="CRM Webhook URL" />
+
+      <button id="syncBtn">Sync Current Justdial Tab Now</button>
+      <div id="status" class="status"></div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>
