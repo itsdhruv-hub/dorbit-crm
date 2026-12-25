@@ -91,26 +91,39 @@ export const api = {
 
     const [
       { data: invoices, error: invErr },
+      { data: invoiceItems, error: itemErr },
       { data: expenses, error: expErr },
       { data: leads, error: leadErr },
       { count: totalCustomers, error: custErr },
       { data: projects, error: projErr },
+      { data: categories, error: catErr },
       { data: walletEntries, error: walErr },
     ] = await Promise.all([
-      supabase.from('invoices').select('*, projects(title)').order('issue_date', { ascending: false }).order('id', { ascending: false }),
+      supabase
+        .from('invoices')
+        .select('*, projects(title), customers(services, customer_categories(name))')
+        .order('issue_date', { ascending: false })
+        .order('id', { ascending: false }),
+      supabase.from('invoice_items').select('*'),
       supabase.from('expenses').select('*'),
       supabase.from('leads').select('*').neq('status', 'Deal Done'),
       supabase.from('customers').select('*', { count: 'exact', head: true }),
-      supabase.from('projects').select('*, customers(name)').order('updated_at', { ascending: false }),
+      supabase
+        .from('projects')
+        .select('*, customers(name, services, customer_categories(name))')
+        .order('updated_at', { ascending: false }),
+      supabase.from('customer_categories').select('*').order('id', { ascending: true }),
       supabase.from('wallet_entries').select('amount'),
     ]);
 
-    throwIfError(invErr || expErr || leadErr || custErr || projErr || walErr);
+    throwIfError(invErr || itemErr || expErr || leadErr || custErr || projErr || catErr || walErr);
 
     const invList = invoices || [];
+    const itemList = invoiceItems || [];
     const expList = expenses || [];
     const leadList = leads || [];
     const projList = projects || [];
+    const catList = categories || [];
 
     const earnings = {
       today: invList
@@ -161,12 +174,191 @@ export const api = {
     const activeProjects = projList.filter((p) => p.stage !== 'Completed');
     const completedProjects = projList.filter((p) => p.stage === 'Completed');
 
+    // Service / Category revenue & quoted total breakdown
+    const bucketMap = new Map();
+    const resolveCanonicalCategory = (rawName) => {
+      const clean = String(rawName || '').trim();
+      if (!clean) return { name: 'Other', color: '#64748b' };
+      const match = catList.find((c) => c.name.toLowerCase() === clean.toLowerCase());
+      return match ? { name: match.name, color: match.color || '#0EA5E9' } : { name: clean, color: '#0EA5E9' };
+    };
+    const getBucket = (rawName) => {
+      const { name, color } = resolveCanonicalCategory(rawName);
+      const key = name.toLowerCase();
+      if (!bucketMap.has(key)) {
+        bucketMap.set(key, {
+          name,
+          color,
+          total_value: 0,
+          received: 0,
+          pending: 0,
+          project_count: 0,
+          completed_count: 0,
+        });
+      }
+      return bucketMap.get(key);
+    };
+
+    catList.forEach((cat) => getBucket(cat.name));
+
+    const matchCategoryInText = (text, candidateNames) => {
+      const hay = String(text || '').toLowerCase();
+      if (!hay) return null;
+      return candidateNames.find((cn) => hay.includes(cn.toLowerCase())) || null;
+    };
+
+    const allocateValues = (catNames, totalVal, recVal, explicitTotals = new Map()) => {
+      const list = catNames.length ? catNames : ['Other'];
+      if (list.length === 1) {
+        const b = getBucket(list[0]);
+        b.total_value += totalVal;
+        b.received += recVal;
+        return;
+      }
+
+      const assignedSum = Array.from(explicitTotals.values()).reduce((s, v) => s + v, 0);
+      if (assignedSum > 0 && totalVal > 0) {
+        const unallocated = list.filter((n) => !explicitTotals.has(n.toLowerCase()));
+        const remDeal = Math.max(0, totalVal - assignedSum);
+        const dealPerUnalloc = unallocated.length ? remDeal / unallocated.length : 0;
+        list.forEach((name) => {
+          const explicit = explicitTotals.get(name.toLowerCase());
+          const partDeal =
+            explicit !== undefined
+              ? explicit + (unallocated.length ? 0 : remDeal / list.length)
+              : dealPerUnalloc;
+          const share = totalVal > 0 ? partDeal / totalVal : 1 / list.length;
+          const b = getBucket(name);
+          b.total_value += partDeal;
+          b.received += recVal * share;
+        });
+        return;
+      }
+
+      const eachDeal = totalVal / list.length;
+      const eachRec = recVal / list.length;
+      list.forEach((name) => {
+        const b = getBucket(name);
+        b.total_value += eachDeal;
+        b.received += eachRec;
+      });
+    };
+
+    for (const p of projList) {
+      const pInvoices = invList.filter((i) => i.project_id === p.id);
+      const rawCats = parseServices(p.services);
+      const fallbackCats = parseServices(
+        p.customers?.services,
+        p.customers?.customer_categories?.name
+      );
+      const chosenRaw = rawCats.length ? rawCats : fallbackCats.length ? fallbackCats : ['Other'];
+      const seenKeys = new Set();
+      const pCats = [];
+      for (const c of chosenRaw) {
+        const { name } = resolveCanonicalCategory(c);
+        const k = name.toLowerCase();
+        if (!seenKeys.has(k)) {
+          seenKeys.add(k);
+          pCats.push(name);
+        }
+      }
+
+      const invoicedTotal = pInvoices.reduce((s, i) => s + Number(i.total_amount || 0), 0);
+      const paidInvTotal = pInvoices
+        .filter((i) => i.status === 'Paid')
+        .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+      const pendingInvAdv = pInvoices
+        .filter((i) => i.status !== 'Paid')
+        .reduce((s, i) => s + Number(i.advance_paid || 0), 0);
+
+      const dealValue = Math.max(Number(p.total_amount || 0), invoicedTotal);
+      const receivedValue = Math.min(
+        dealValue,
+        Math.max(paidInvTotal + pendingInvAdv, Number(p.advance_amount || 0))
+      );
+
+      const explicitTotals = new Map();
+      const extraSvcs = parseExtraServices(p.services);
+      extraSvcs.forEach((ex) => {
+        if (ex.price > 0) {
+          const matched = matchCategoryInText(ex.name, pCats) || resolveCanonicalCategory(ex.name).name;
+          const k = matched.toLowerCase();
+          explicitTotals.set(k, (explicitTotals.get(k) || 0) + ex.price);
+          if (!pCats.some((c) => c.toLowerCase() === k)) pCats.push(matched);
+        }
+      });
+
+      const projInvIds = new Set(pInvoices.map((i) => i.id));
+      itemList
+        .filter((it) => projInvIds.has(it.invoice_id))
+        .forEach((it) => {
+          const matched = matchCategoryInText(it.description, pCats);
+          if (matched && Number(it.amount || 0) > 0 && pInvoices.length > 0 && explicitTotals.size === 0) {
+            const k = matched.toLowerCase();
+            explicitTotals.set(k, (explicitTotals.get(k) || 0) + Number(it.amount || 0));
+          }
+        });
+
+      allocateValues(pCats, dealValue, receivedValue, explicitTotals);
+      pCats.forEach((name) => {
+        const b = getBucket(name);
+        b.project_count += 1;
+        if (p.stage === 'Completed') b.completed_count += 1;
+      });
+    }
+
+    for (const inv of invList.filter((i) => !i.project_id)) {
+      const custCats = parseServices(inv.customers?.services, inv.customers?.customer_categories?.name);
+      const invItems = itemList.filter((it) => it.invoice_id === inv.id);
+      const allCatNames = catList.map((c) => c.name);
+      let cats = custCats;
+      if (!cats.length) {
+        const fromItems = invItems
+          .map((it) => matchCategoryInText(it.description, allCatNames))
+          .filter(Boolean);
+        cats = fromItems.length ? [...new Set(fromItems)] : ['Other'];
+      }
+      const invTotal = Number(inv.total_amount || 0);
+      const invRec = inv.status === 'Paid' ? invTotal : Math.min(invTotal, Number(inv.advance_paid || 0));
+      allocateValues(cats, invTotal, invRec);
+    }
+
+    const coreRank = (name) => {
+      const lower = name.toLowerCase();
+      if (lower === 'website') return 0;
+      if (lower === 'graphic design') return 1;
+      return 2;
+    };
+
+    const category_breakdown = Array.from(bucketMap.values())
+      .map((b) => {
+        const total_value = Number(b.total_value.toFixed(2));
+        const received = Number(b.received.toFixed(2));
+        return {
+          ...b,
+          total_value,
+          received,
+          pending: Number(Math.max(0, total_value - received).toFixed(2)),
+        };
+      })
+      .sort((a, b) => {
+        const ra = coreRank(a.name);
+        const rb = coreRank(b.name);
+        if (ra !== rb) return ra - rb;
+        const activeA = a.project_count > 0 || a.total_value > 0 || a.received > 0 ? 0 : 1;
+        const activeB = b.project_count > 0 || b.total_value > 0 || b.received > 0 ? 0 : 1;
+        if (activeA !== activeB) return activeA - activeB;
+        if (b.received !== a.received) return b.received - a.received;
+        return b.total_value - a.total_value;
+      });
+
     return {
       year,
       earnings,
       expenses: expenseSummary,
       monthly_series,
       due_followups,
+      category_breakdown,
       counts: {
         total_leads: leadList.length,
         open_leads: openLeads,

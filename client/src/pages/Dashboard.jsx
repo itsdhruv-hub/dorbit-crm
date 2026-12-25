@@ -9,6 +9,12 @@ import {
   Download,
   ArrowRight,
   FolderKanban,
+  Globe,
+  Palette,
+  Layers,
+  Code2,
+  Sparkles,
+  FileText,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { formatCurrency, formatDate, formatDateTime } from '../utils/format';
@@ -34,6 +40,7 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [showAllCategories, setShowAllCategories] = useState(false);
 
   const load = async (selectedYear = year) => {
     try {
@@ -61,6 +68,26 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
     }
   };
 
+  const handleToggleInvoiceStatus = async (inv) => {
+    try {
+      const nextStatus = inv.status === 'Paid' ? 'Pending' : 'Paid';
+      await api.updateInvoiceStatus(inv.id, nextStatus);
+      await load(year);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const getCategoryIcon = (name) => {
+    const n = String(name || '').toLowerCase();
+    if (n.includes('web')) return Globe;
+    if (n.includes('graphic') || n.includes('logo')) return Palette;
+    if (n.includes('software') || n.includes('crm') || n.includes('erp')) return Code2;
+    if (n.includes('brochure')) return FileText;
+    if (n.includes('small')) return Sparkles;
+    return Layers;
+  };
+
   if (loading) {
     return <div className="card panel">Loading dashboard...</div>;
   }
@@ -81,6 +108,20 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
   const currentYear = new Date().getFullYear();
   const yearOptions = [currentYear, currentYear - 1, currentYear - 2];
   const dueFollowUps = data?.due_followups || [];
+  const allCategories = data?.category_breakdown || [];
+  const visibleCategories = showAllCategories
+    ? allCategories
+    : allCategories.filter((c) => {
+        const lower = c.name.toLowerCase();
+        return (
+          lower === 'website' ||
+          lower === 'graphic design' ||
+          c.project_count > 0 ||
+          c.total_value > 0 ||
+          c.received > 0
+        );
+      });
+  const hiddenCategoryCount = Math.max(0, allCategories.length - visibleCategories.length);
 
   return (
     <div>
@@ -153,6 +194,86 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
           </div>
         </div>
       </div>
+
+      {/* Category / Service Revenue & Price Boxes */}
+      {allCategories.length > 0 && (
+        <div style={{ marginBottom: 4 }}>
+          <div className="section-header-row">
+            <div>
+              <h2 className="panel-title">Service-Wise Price &amp; Payment Collection</h2>
+              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                Website, Graphic Design &amp; category totals (auto-updates as deals &amp; payments complete)
+              </div>
+            </div>
+            {(hiddenCategoryCount > 0 || showAllCategories) && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowAllCategories((v) => !v)}
+              >
+                {showAllCategories ? 'Show Active & Core' : `Show All Categories (${allCategories.length})`}
+              </button>
+            )}
+          </div>
+
+          <div className="service-cards-grid">
+            {visibleCategories.map((cat) => {
+              const Icon = getCategoryIcon(cat.name);
+              return (
+                <div
+                  key={cat.name}
+                  className="card service-card"
+                  style={{ borderTop: `3px solid ${cat.color || '#0284c7'}` }}
+                  onClick={() => onNavigate('projects')}
+                  title={`View ${cat.name} projects`}
+                >
+                  <div className="service-card-top">
+                    <div className="service-card-title-row">
+                      <div
+                        className="stat-icon"
+                        style={{
+                          width: 34,
+                          height: 34,
+                          background: `${cat.color || '#0EA5E9'}18`,
+                          color: cat.color || '#0EA5E9',
+                        }}
+                      >
+                        <Icon size={17} />
+                      </div>
+                      <span className="service-card-name">{cat.name}</span>
+                    </div>
+                    <span className="badge badge-slate">
+                      {cat.project_count} {cat.project_count === 1 ? 'Project' : 'Projects'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 500 }}>
+                      Payment Received
+                    </div>
+                    <div className="service-card-amount">{formatCurrency(cat.received)}</div>
+                  </div>
+
+                  <div className="service-card-footer">
+                    <span>
+                      Deal Price: <strong style={{ color: '#0f172a' }}>{formatCurrency(cat.total_value)}</strong>
+                    </span>
+                    {cat.pending > 0 ? (
+                      <span style={{ color: '#b45309', fontWeight: 600 }}>
+                        Due: {formatCurrency(cat.pending)}
+                      </span>
+                    ) : cat.total_value > 0 ? (
+                      <span style={{ color: '#059669', fontWeight: 600 }}>All Paid</span>
+                    ) : (
+                      <span>No deals yet</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Chart + Agency Snapshot */}
       <div className="two-col">
@@ -386,7 +507,18 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
                           </div>
                         </td>
                         <td>{inv.customer_name}</td>
-                        <td style={{ fontWeight: 600 }}>{formatCurrency(inv.total_amount)}</td>
+                        <td className="nowrap" style={{ fontWeight: 600 }}>
+                          <div>{formatCurrency(inv.total_amount)}</div>
+                          <button
+                            type="button"
+                            className={`badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}`}
+                            style={{ border: 'none', cursor: 'pointer', marginTop: 3, fontSize: 11 }}
+                            onClick={() => handleToggleInvoiceStatus(inv)}
+                            title="Click to toggle Paid / Pending"
+                          >
+                            {inv.status}
+                          </button>
+                        </td>
                         <td style={{ textAlign: 'right' }}>
                           <button
                             className="btn btn-secondary btn-sm"
@@ -411,12 +543,22 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
                           {inv.customer_name} · {formatDate(inv.issue_date)}
                         </div>
                       </div>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleDownloadInvoice(inv.id)}
-                      >
-                        <Download size={13} /> {formatCurrency(inv.total_amount)}
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          type="button"
+                          className={`badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}`}
+                          style={{ border: 'none', cursor: 'pointer' }}
+                          onClick={() => handleToggleInvoiceStatus(inv)}
+                        >
+                          {inv.status}
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleDownloadInvoice(inv.id)}
+                        >
+                          <Download size={13} /> {formatCurrency(inv.total_amount)}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
