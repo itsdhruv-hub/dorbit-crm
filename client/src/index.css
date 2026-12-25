@@ -407,6 +407,7 @@ button {
   cursor: pointer;
   transition: all 0.15s;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .btn-primary {
@@ -1090,17 +1091,69 @@ tr.row-due-clean td:first-child {
   border-left: 3px solid #ef4444;
 }
 
-.jd-outcome-panel {
-  background: #e8f3ff;
-  border: 1px solid #bfdbfe;
-  border-radius: 12px;
-  padding: 12px;
+.lead-modal-header-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lead-primary-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.lead-primary-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+
+.lead-primary-btn.followup {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+.lead-primary-btn.followup:hover {
+  background: #fef3c7;
+}
+
+.lead-primary-btn.dealdone {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.lead-primary-btn.dealdone:hover {
+  background: #d1fae5;
+}
+
+.jd-section-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
 }
 
 .jd-outcome-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 9px;
+  gap: 10px;
 }
 
 .jd-outcome-btn {
@@ -1108,37 +1161,29 @@ tr.row-due-clean td:first-child {
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 10px 13px;
   border-radius: 9px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #0f172a;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: #334155;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .jd-outcome-btn:hover:not(:disabled) {
-  border-color: #0ea5e9;
-  background: #f0f9ff;
+  border-color: #94a3b8;
+  background: #f8fafc;
+  color: var(--text);
 }
 
 .jd-outcome-btn.active {
-  border-color: #0284c7;
-  background: #e0f2fe;
+  border-color: #0ea5e9;
+  background: #f0f9ff;
   color: #0369a1;
-}
-
-.jd-outcome-btn.jd-success {
-  border-color: #86efac;
-  color: #15803d;
-}
-
-.jd-outcome-btn.jd-danger {
-  border-color: #fecaca;
-  color: #b91c1c;
+  font-weight: 600;
 }
 
 .jd-outcome-btn:disabled {
@@ -1157,6 +1202,7 @@ tr.row-due-clean td:first-child {
 }
 
 @media (max-width: 560px) {
+  .lead-primary-actions,
   .jd-outcome-grid {
     grid-template-columns: 1fr;
   }

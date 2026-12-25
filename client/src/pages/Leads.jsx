@@ -54,13 +54,13 @@ const OUTCOME_OPTIONS = [
 ];
 
 const JUSTDIAL_OUTCOMES = [
-  { status: 'Deal Close', label: 'Deal Close', icon: CheckCircle2, tone: 'jd-success' },
-  { status: 'Not Interested', label: 'Not Interested', icon: Ban, tone: 'jd-danger' },
-  { status: 'Deal Cancel', label: 'Deal Cancel', icon: XOctagon, tone: 'jd-danger' },
-  { status: 'Not Contactable', label: 'Not Contactable', icon: PhoneOff, tone: '' },
-  { status: 'Wrong Category', label: 'Wrong Category', icon: FolderX, tone: '' },
-  { status: 'Out of Area', label: 'Out of Area', icon: MapPinOff, tone: '' },
-  { status: 'Marketing / Job', label: 'Marketing / Job', icon: Briefcase, tone: '' },
+  { status: 'Deal Close', label: 'Deal Close', icon: CheckCircle2, color: '#059669' },
+  { status: 'Not Interested', label: 'Not Interested', icon: Ban, color: '#dc2626' },
+  { status: 'Deal Cancel', label: 'Deal Cancel', icon: XOctagon, color: '#dc2626' },
+  { status: 'Not Contactable', label: 'Not Contactable', icon: PhoneOff, color: '#d97706' },
+  { status: 'Wrong Category', label: 'Wrong Category', icon: FolderX, color: '#64748b' },
+  { status: 'Out of Area', label: 'Out of Area', icon: MapPinOff, color: '#64748b' },
+  { status: 'Marketing / Job', label: 'Marketing / Job', icon: Briefcase, color: '#64748b' },
 ];
 
 function quickDateTimeAfter(hours) {
@@ -715,10 +715,10 @@ export default function Leads({ onRefreshDue }) {
         )}
       </div>
 
-      {/* Justdial-style Lead Details & Status Outcomes Modal */}
+      {/* Clean Lead Details & Status Outcomes Modal */}
       {outcomeModal && (
         <Modal
-          title={`Update Lead — ${outcomeModal.name}`}
+          title={outcomeModal.name}
           onClose={() => setOutcomeModal(null)}
           footer={
             <button className="btn btn-secondary" onClick={() => setOutcomeModal(null)}>
@@ -728,30 +728,19 @@ export default function Leads({ onRefreshDue }) {
         >
           {formError && <div className="error-text">{formError}</div>}
 
-          <div
-            style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: 10,
-              padding: '12px 14px',
-              marginBottom: 14,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{outcomeModal.name}</div>
-                <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
-                  {outcomeModal.note || 'No requirement note'}
-                </div>
+          <div className="lead-modal-header-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.45 }}>
+                {outcomeModal.note || 'No requirement note added'}
               </div>
               <span className={`badge ${STATUS_BADGE[outcomeModal.status] || 'badge-slate'}`}>
                 {outcomeModal.status}
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <a href={`tel:${outcomeModal.phone}`} className="btn btn-secondary btn-sm">
-                <Phone size={13} /> {outcomeModal.phone}
+                <Phone size={13} /> Call
               </a>
               {whatsAppUrlFor(outcomeModal) && (
                 <a
@@ -772,54 +761,54 @@ export default function Leads({ onRefreshDue }) {
                   openEditLead(target);
                 }}
               >
-                <Edit3 size={13} /> Edit / Add Note
+                <Edit3 size={13} /> Edit Lead
               </button>
             </div>
           </div>
 
-          <div className="form-field">
-            <label className="form-label">Remark / Reason Note (Optional)</label>
+          <div className="lead-primary-actions">
+            <button
+              type="button"
+              className="lead-primary-btn followup"
+              disabled={saving}
+              onClick={() => {
+                const target = outcomeModal;
+                setOutcomeModal(null);
+                openFollowUp(target);
+              }}
+            >
+              <Clock size={16} />
+              <span>Follow Up</span>
+            </button>
+
+            <button
+              type="button"
+              className="lead-primary-btn dealdone"
+              disabled={saving}
+              onClick={() => {
+                const target = outcomeModal;
+                setOutcomeModal(null);
+                openConvert(target);
+              }}
+            >
+              <CheckCircle2 size={16} />
+              <span>Deal Done</span>
+            </button>
+          </div>
+
+          <div className="form-field" style={{ marginBottom: 18 }}>
+            <label className="form-label">Remark / Reason (Optional)</label>
             <input
               className="input"
-              placeholder="e.g. Price too high, client cancelled, not picking up..."
+              placeholder="e.g. Price issue, client cancelled, call back later..."
               value={outcomeNote}
               onChange={(e) => setOutcomeNote(e.target.value)}
             />
           </div>
 
-          <div className="jd-outcome-panel">
-            <div className="form-label" style={{ marginBottom: 8, color: '#0369a1' }}>
-              Select Lead Status / Outcome
-            </div>
+          <div>
+            <div className="jd-section-label">Or Mark Outcome As</div>
             <div className="jd-outcome-grid">
-              <button
-                type="button"
-                className={`jd-outcome-btn ${outcomeModal.status === 'Follow-up' ? 'active' : ''}`}
-                disabled={saving}
-                onClick={() => {
-                  const target = outcomeModal;
-                  setOutcomeModal(null);
-                  openFollowUp(target);
-                }}
-              >
-                <Clock size={16} color="#d97706" />
-                <span>Follow Up / Reschedule</span>
-              </button>
-
-              <button
-                type="button"
-                className="jd-outcome-btn jd-success"
-                disabled={saving}
-                onClick={() => {
-                  const target = outcomeModal;
-                  setOutcomeModal(null);
-                  openConvert(target);
-                }}
-              >
-                <CheckCircle2 size={16} />
-                <span>Deal Done (Convert)</span>
-              </button>
-
               {JUSTDIAL_OUTCOMES.map((opt) => {
                 const Icon = opt.icon;
                 const isActive = outcomeModal.status === opt.status;
@@ -827,25 +816,25 @@ export default function Leads({ onRefreshDue }) {
                   <button
                     key={opt.status}
                     type="button"
-                    className={`jd-outcome-btn ${opt.tone} ${isActive ? 'active' : ''}`}
+                    className={`jd-outcome-btn ${isActive ? 'active' : ''}`}
                     disabled={saving}
                     onClick={() => applyLeadOutcome(opt.status)}
                   >
-                    <Icon size={16} />
+                    <Icon size={15} color={opt.color} />
                     <span>{opt.label}</span>
                   </button>
                 );
               })}
 
-              {outcomeModal.status !== 'New' && (
+              {outcomeModal.status !== 'New' && outcomeModal.status !== 'Follow-up' && (
                 <button
                   type="button"
                   className="jd-outcome-btn"
                   disabled={saving}
                   onClick={() => applyLeadOutcome('New')}
                 >
-                  <RotateCcw size={16} color="#0284c7" />
-                  <span>Reopen as New</span>
+                  <RotateCcw size={15} color="#0284c7" />
+                  <span>Reopen Lead</span>
                 </button>
               )}
             </div>
