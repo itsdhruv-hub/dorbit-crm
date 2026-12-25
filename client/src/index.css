@@ -1343,6 +1343,41 @@ tr.row-due-clean td:first-child {
   font-size: 12.5px;
 }
 
+.reminder-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 45;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid #fecaca;
+  border-left: 4px solid #ef4444;
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow-lg);
+}
+
+.reminder-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+@media (max-width: 768px) {
+  .hide-xs {
+    display: none;
+  }
+  .reminder-toast {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+  }
+}
+
 /* Laptop (1024px - 1366px) & Tablet */
 @media (max-width: 1366px) {
   .content {

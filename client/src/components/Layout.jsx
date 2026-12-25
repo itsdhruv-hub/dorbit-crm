@@ -10,6 +10,8 @@ import {
   Menu,
   X,
   LogOut,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -34,6 +36,8 @@ export default function Layout({
   activePage,
   onNavigate,
   dueFollowUpsCount = 0,
+  soundEnabled = true,
+  onOpenReminderSettings,
   userEmail = '',
   onSignOut,
   children,
@@ -137,18 +141,28 @@ export default function Layout({
             </div>
           </div>
 
-          {dueFollowUpsCount > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
-              className="followup-pill-btn"
-              onClick={() => handleSelect('leads')}
-              title="View clients whose follow-up time is due"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenReminderSettings}
+              title="Reminder Sound & WhatsApp Alert Settings"
             >
-              <BellRing size={15} />
-              <span>
-                {dueFollowUpsCount} Due
-              </span>
+              {soundEnabled ? <Volume2 size={14} color="#0284c7" /> : <VolumeX size={14} color="#94a3b8" />}
+              <span className="hide-xs">Reminders</span>
             </button>
-          )}
+
+            {dueFollowUpsCount > 0 && (
+              <button
+                className="followup-pill-btn"
+                onClick={() => handleSelect('leads')}
+                title="View clients whose follow-up time is due"
+              >
+                <BellRing size={14} />
+                <span>{dueFollowUpsCount} Due</span>
+              </button>
+            )}
+          </div>
         </header>
 
         <main className="content">{children}</main>
