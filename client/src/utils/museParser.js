@@ -15,20 +15,22 @@ export const MUSE_CONNECTOR_SETUP_PROMPT = `Create a Custom Connector for a new 
 - URL: https://dorbit-crm.vercel.app/api/muse-mcp
 - Auth: Bearer API Key`;
 
-export const MUSE_PROMPT_TEMPLATE = `Update my Daily CRM lead finder to run daily at 10:00 AM IST — strictly ONLY for **Vadodara** and **Ahmedabad** (do NOT include Surat, Rajkot, or any other city). Focus strictly on HIGH QUALITY over quantity (save 3 to 8 genuine leads; never pad with weak leads).
+export const MUSE_PROMPT_TEMPLATE = `Update my Daily CRM lead finder to run **Monday to Saturday at 10:00 AM IST** (SKIP Sundays — no leads needed on Sunday) — strictly ONLY for **Vadodara** and **Ahmedabad** (do NOT include Surat, Rajkot, or any other city).
+
+Strict Quality-First Rule: NEVER pad with weak leads. Save only 2 to 6 ultra-qualified, verified leads per day (if fewer pass today, save only those that genuinely pass).
 
 1. First call list_muse_leads on Techno Dorbit CRM so you skip any business we already saved.
-2. Look for genuine customers who want to build or upgrade a Website, Logo Design, E-Commerce Website, or CRM / ERP System:
-   - Priority A (Active Buyers): Recent public posts (< 30 days) on Threads, LinkedIn, X, Facebook, or Reddit (r/ahmedabad, r/vadodara) where a real business owner in Vadodara or Ahmedabad is asking to hire for Website / Logo / E-Commerce / CRM-ERP.
-   - Priority B (High-Intent Gaps): Active businesses in Vadodara or Ahmedabad whose Meta Ad Library listing / Instagram bio links to a broken or "Coming soon" site, or growing B2B brands clearly needing an online store / CRM-ERP.
+2. Search in this strict priority order for customers genuinely wanting Website, Logo Design, E-Commerce Website, or CRM / ERP System:
+   - Priority A (Highest Intent — Active Buyers): Recent public posts (< 21 days) on Threads, LinkedIn, X, Facebook, or Reddit (r/ahmedabad, r/vadodara) where a real business owner in Vadodara or Ahmedabad is actively asking to hire for Website, Logo Design, E-Commerce, or CRM/ERP.
+   - Priority B (Urgent Proven Need Only): Active Vadodara or Ahmedabad businesses where they ALREADY tried to build online or have undeniable urgency (for example: website/domain is 404, parked, expired, or stuck on "Coming soon"; actively running ads/promos linking to a broken site or WhatsApp-only; or high-volume brand with 500+ comments/inquiries managing orders manually on DM/WhatsApp). Skip ordinary businesses with working sites.
 3. Strict 6-Point Verification Checklist (ALL 6 must pass before saving):
-   - Strictly Vadodara or Ahmedabad ONLY (skip every other city).
-   - Skip agencies, freelancers, students, bots, and self-promo posts.
-   - Cross-check background across 2+ public sources (Threads/Instagram + Google Business / website / IndiaMART / LinkedIn) to prove it is a real, active business.
-   - Include a real, publicly listed 10-digit Indian phone/WhatsApp number (or verified business email if no phone is public — never guess or use dummy numbers).
-   - Put the exact public post/listing URL in source_url.
-   - Write the full background verification proof + exact need in notes.
-4. Save only leads that pass all 6 checks using save_muse_leads on Techno Dorbit CRM.`;
+   - City Check: Strictly Vadodara or Ahmedabad ONLY.
+   - Buyer Check: Confirm they are a real business owner/startup (SKIP all agencies, freelancers, students, bots, and self-promo posts).
+   - Background Check: Verify across 2+ public sources (Threads/Instagram + Google Business / website / IndiaMART / LinkedIn) that the business is real, active, and recent.
+   - Contact Check: Real, publicly listed 10-digit Indian phone/WhatsApp number (prefer mobile/WhatsApp so we can call directly; only use verified business email if phone isn't public — never guess or use dummy numbers).
+   - Source Check: Exact public post or business URL in source_url.
+   - Proof in Notes: Label clearly as [Priority A: Active Buyer Post] or [Priority B: Urgent Gap], plus the exact 2-source background proof and service wanted.
+4. Save verified leads directly using save_muse_leads on Techno Dorbit CRM, and clearly state in your summary which leads are Priority A vs Priority B.`;
 
 export const MUSE_THREADS_BUYER_PROMPT = `Search public posts from the last 14 days on Threads (threads.net / threads.com), LinkedIn, X (Twitter), and local communities ONLY for **Vadodara** and **Ahmedabad** (do NOT search Surat, Rajkot, or other cities) for real business owners actively posting that they WANT to hire someone for:
 - Website / Website Redesign
