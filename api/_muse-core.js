@@ -155,6 +155,12 @@ function normalizeMusePayload(raw) {
   );
   const externalId = cleanStr(src.external_id || src.id || sourceUrl);
   const verificationStatus = computeVerificationStatus(phone, email, src.verified);
+  const rawPriority = cleanStr(src.priority_tier || src.priority || '');
+  const detectedPriority = /priority\s*a|^a$/i.test(rawPriority) || /priority\s*a/i.test(notes.slice(0, 60))
+    ? 'Priority A'
+    : /priority\s*b|^b$/i.test(rawPriority) || /priority\s*b/i.test(notes.slice(0, 60))
+      ? 'Priority B'
+      : '';
 
   const jdDetails = stripEmptyDetails({
     source: 'Muse AI',
@@ -162,6 +168,7 @@ function normalizeMusePayload(raw) {
     company_name: companyName,
     location: cityArea,
     service_wanted: serviceWanted,
+    priority_tier: detectedPriority,
     verification_status: verificationStatus,
     source_url: sourceUrl,
     ai_summary: notes,
@@ -300,16 +307,8 @@ function validateVerifiedMuseLead(item) {
     return 'Missing valid public source_url where contact was verified';
   }
   const noteStr = cleanStr(item.note);
-  const noteLower = noteStr.toLowerCase();
-  if (noteStr.length < 15) {
-    return 'Include specific background verification proof and active buyer post details in notes';
-  }
-  if (
-    noteLower.includes('priority b') ||
-    noteLower.includes('not intent-verified') ||
-    noteLower.includes('not intent verified')
-  ) {
-    return 'Rejected: Priority B / non-intent-verified leads are disabled; only Priority A active buyers are allowed';
+  if (noteStr.length < 20) {
+    return 'Include Priority A/B tier, 2-source background proof, and clear need signal in notes';
   }
   return null;
 }
@@ -504,6 +503,7 @@ async function listMuseStagedLeads({ serviceWanted = '', limit = 25 } = {}) {
         email: row.email || '',
         city_area: row.city_area || jd.location || '',
         service_wanted: jd.service_wanted || 'Website',
+        priority_tier: jd.priority_tier || '',
         verification_status: jd.verification_status || '',
         note: row.note || '',
         source_url: jd.source_url || '',

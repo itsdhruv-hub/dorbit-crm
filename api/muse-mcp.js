@@ -23,7 +23,7 @@ const MCP_TOOLS = [
   {
     name: 'save_muse_leads',
     description:
-      'Save ONLY Priority A verified active buyer leads (business owners/startups in Vadodara or Ahmedabad who publicly posted that they want to hire/build a Website, Logo Design, E-Commerce Website, or CRM / ERP System) into Techno Dorbit CRM Muse AI Leads tab. Priority B cold prospects are rejected.',
+      'Save verified Priority A (active buyer posts) and high-impact Priority B (urgent proven gap, e.g. broken/parked/Coming soon website or high-volume DM-only brand) leads in Vadodara or Ahmedabad into Techno Dorbit CRM Muse AI Leads tab.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -59,10 +59,16 @@ const MCP_TOOLS = [
                 description:
                   'Service the client needs (e.g. Website, Logo Design, E-Commerce Website, CRM / ERP System, Graphic Design, Software)',
               },
+              priority_tier: {
+                type: 'string',
+                enum: ['Priority A', 'Priority B'],
+                description:
+                  'Priority A = actively posted wanting to hire/build; Priority B = high-impact urgent gap (dead/parked/404 site, high-volume DM orders, active ads without store/CRM)',
+              },
               notes: {
                 type: 'string',
                 description:
-                  'Priority A active buyer proof: exact post quote/summary, post date, and 2-source background check (never Priority B)',
+                  'Start with [Priority A] or [Priority B], then exact post/gap proof and 2-source background verification',
               },
               source_url: {
                 type: 'string',

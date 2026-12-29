@@ -59,13 +59,14 @@ function extractCityBucket(cityArea) {
   return parts[parts.length - 1] || raw;
 }
 
-function parseMuseNoteDisplay(rawNote) {
+function parseMuseNoteDisplay(rawNote, explicitTier = '') {
   const text = String(rawNote || '').trim();
+  const tier = String(explicitTier || '').trim();
   let priority = null;
-  if (/priority\s*a/i.test(text.slice(0, 60))) {
-    priority = { label: 'Priority A', badgeClass: 'badge-green' };
-  } else if (/priority\s*b/i.test(text.slice(0, 60))) {
-    priority = { label: 'Priority B', badgeClass: 'badge-amber' };
+  if (/priority\s*a/i.test(tier) || /priority\s*a/i.test(text.slice(0, 60))) {
+    priority = { key: 'A', label: 'Priority A', badgeClass: 'badge-green' };
+  } else if (/priority\s*b/i.test(tier) || /priority\s*b/i.test(text.slice(0, 60))) {
+    priority = { key: 'B', label: 'Priority B', badgeClass: 'badge-amber' };
   }
 
   let summary = text
@@ -80,6 +81,7 @@ function parseMuseNoteDisplay(rawNote) {
 
 export default function MuseLeads({ onNavigate, onRefreshCounts }) {
   const [leads, setLeads] = useState([]);
+  const [priorityFilter, setPriorityFilter] = useState('All');
   const [serviceFilter, setServiceFilter] = useState('All');
   const [cityFilter, setCityFilter] = useState('All');
   const [search, setSearch] = useState('');
@@ -141,10 +143,27 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [leads]);
 
+  const priorityCounts = useMemo(() => {
+    let a = 0;
+    let b = 0;
+    for (const l of leads) {
+      const { priority } = parseMuseNoteDisplay(l.note, l.jd_details?.priority_tier);
+      if (priority?.key === 'A') a += 1;
+      else if (priority?.key === 'B') b += 1;
+    }
+    return { a, b };
+  }, [leads]);
+
   const visibleLeads = useMemo(() => {
-    if (cityFilter === 'All') return leads;
-    return leads.filter((l) => extractCityBucket(l.city_area) === cityFilter);
-  }, [leads, cityFilter]);
+    return leads.filter((l) => {
+      if (cityFilter !== 'All' && extractCityBucket(l.city_area) !== cityFilter) return false;
+      if (priorityFilter !== 'All') {
+        const { priority } = parseMuseNoteDisplay(l.note, l.jd_details?.priority_tier);
+        if (priority?.key !== priorityFilter) return false;
+      }
+      return true;
+    });
+  }, [leads, cityFilter, priorityFilter]);
 
   const showFlash = (msg) => {
     setFlashMsg(msg);
@@ -313,6 +332,15 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
             </div>
             <select
               className="select compact"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+            >
+              <option value="All">All Priorities ({leads.length})</option>
+              <option value="A">Priority A · Active Buyers ({priorityCounts.a})</option>
+              <option value="B">Priority B · High-Impact ({priorityCounts.b})</option>
+            </select>
+            <select
+              className="select compact"
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
             >
@@ -396,7 +424,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                     const ver = getVerificationMeta(lead);
                     const waUrl = whatsAppUrlFor(lead);
                     const svc = lead.service_wanted || 'Website';
-                    const { priority, summary } = parseMuseNoteDisplay(lead.note);
+                    const { priority, summary } = parseMuseNoteDisplay(lead.note, lead.jd_details?.priority_tier);
                     const showSeparateCompany =
                       lead.company_name &&
                       lead.company_name.trim().toLowerCase() !==
@@ -573,7 +601,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                 const ver = getVerificationMeta(lead);
                 const waUrl = whatsAppUrlFor(lead);
                 const svc = lead.service_wanted || 'Website';
-                const { priority, summary } = parseMuseNoteDisplay(lead.note);
+                const { priority, summary } = parseMuseNoteDisplay(lead.note, lead.jd_details?.priority_tier);
                 return (
                   <div key={lead.id} className="m-card">
                     <div className="m-card-head">
@@ -670,7 +698,10 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
         const ver = getVerificationMeta(detailLead);
         const waUrl = whatsAppUrlFor(detailLead);
         const svc = detailLead.service_wanted || 'Website';
-        const { priority } = parseMuseNoteDisplay(detailLead.note);
+        const { priority } = parseMuseNoteDisplay(
+          detailLead.note,
+          detailLead.jd_details?.priority_tier
+        );
         return (
           <Modal
             wide
@@ -1173,7 +1204,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                 }}
               >
                 <div className="jd-biz-title" style={{ margin: 0 }}>
-                  3. Daily Vadodara &amp; Ahmedabad Priority A Prompt (Mon–Sat)
+                  3. Daily Vadodara &amp; Ahmedabad Priority A &amp; B Prompt (Mon–Sat)
                 </div>
                 <button
                   type="button"
