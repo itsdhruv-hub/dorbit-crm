@@ -15,24 +15,19 @@ export const MUSE_CONNECTOR_SETUP_PROMPT = `Create a Custom Connector for a new 
 - URL: https://dorbit-crm.vercel.app/api/muse-mcp
 - Auth: Bearer API Key`;
 
-export const MUSE_PROMPT_TEMPLATE = `Find 10 local businesses or companies in [YOUR CITY / INDUSTRY] that genuinely need a Website, Logo Design, E-Commerce Website, or CRM / ERP System.
+export const MUSE_PROMPT_TEMPLATE = `Every day at 10:00 AM, find 20 real, verified businesses across Vadodara, Surat, Ahmedabad, and Rajkot (~5 per city) that strongly need a Website, Logo Design, E-Commerce Website, or CRM / ERP System.
 
-Only include businesses with publicly listed and verified contact details (phone/WhatsApp number and/or official email).
-If connected to Techno Dorbit CRM, save them directly using save_muse_leads; otherwise return JSON:
-{
-  "leads": [
-    {
-      "name": "Contact or Business Name",
-      "company_name": "Business Name",
-      "phone": "+91 XXXXXXXXXX",
-      "email": "contact@business.com",
-      "city_area": "City, State",
-      "service_wanted": "Website | Logo Design | E-Commerce Website | CRM / ERP System",
-      "notes": "Why they need this service (e.g. no website found / outdated site / manual billing)",
-      "source_url": "https://..."
-    }
-  ]
-}`;
+1. First call list_muse_leads on Techno Dorbit CRM so you skip any business we already saved.
+2. Search real public pages (official sites, Google Business listings, IndiaMART, Justdial, TradeIndia, LinkedIn, Instagram business pages) with clear buying signals:
+   - Active business with NO own website (only Instagram/directory page) -> Website or E-Commerce Website
+   - Outdated / non-mobile website -> Website redesign
+   - Growing manufacturer, wholesaler, dealer, or clinic managing orders manually -> CRM / ERP System
+   - New brand lacking professional branding -> Logo Design
+3. Strict Anti-Fake Rules:
+   - Every lead MUST include a real, publicly listed 10-digit Indian phone/WhatsApp number (no guessed or placeholder numbers).
+   - Every lead MUST include the exact public source_url where you verified the phone number and business need.
+   - Include the specific buying signal in notes.
+4. Save all verified leads directly using save_muse_leads on Techno Dorbit CRM.`;
 
 export function cleanText(val) {
   if (val === null || val === undefined) return '';

@@ -60,14 +60,14 @@ const MCP_TOOLS = [
               },
               notes: {
                 type: 'string',
-                description: 'Requirement details and verification summary',
+                description: 'Specific buying signal and requirement details (why they need the service)',
               },
               source_url: {
                 type: 'string',
-                description: 'Public website or listing URL where contact was verified',
+                description: 'Exact public HTTPS URL where the phone number and business need were verified',
               },
             },
-            required: ['name', 'service_wanted'],
+            required: ['name', 'phone', 'city_area', 'service_wanted', 'notes', 'source_url'],
           },
         },
       },
@@ -116,15 +116,21 @@ async function executeToolCall(name, args = {}) {
         content: [{ type: 'text', text: 'Provide at least one lead in `leads`.' }],
       };
     }
-    const summary = await saveMuseLeadBatch(leadsInput);
+    const summary = await saveMuseLeadBatch(leadsInput, {
+      strictContactVerification: true,
+    });
     return {
-      isError: false,
+      isError: summary.created === 0 && summary.updated === 0 && summary.skipped_count > 0,
       content: [
         {
           type: 'text',
           text: JSON.stringify(
             {
-              message: `Saved ${summary.created} new and updated ${summary.updated} lead(s) in Techno Dorbit CRM.`,
+              message: `Saved ${summary.created} new and updated ${summary.updated} verified lead(s)${
+                summary.skipped_count
+                  ? `; rejected ${summary.skipped_count} invalid/unverified lead(s)`
+                  : ''
+              }.`,
               ...summary,
             },
             null,

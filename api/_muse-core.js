@@ -236,10 +236,78 @@ function isExtendedLeadColumnError(err) {
   );
 }
 
-async function upsertMuseLead(jwt, allLeads, rawItem) {
+function isSuspiciousFakePhone(phone) {
+  const raw = cleanStr(phone);
+  if (!raw || /[x*]/i.test(raw)) return true;
+  const digits = last10Digits(raw);
+  if (digits.length < 10) return true;
+  if (/^(\d)\1{9}$/.test(digits)) return true;
+  const dummyList = new Set([
+    '9876543210',
+    '1234567890',
+    '0123456789',
+    '9988776655',
+    '9000000000',
+    '8000000000',
+    '7000000000',
+    '6000000000',
+  ]);
+  return dummyList.has(digits);
+}
+
+function isValidSourceUrl(url) {
+  const u = cleanStr(url);
+  if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(u)) return false;
+  const lower = u.toLowerCase();
+  if (
+    lower.includes('example.com') ||
+    lower.includes('example.org') ||
+    lower.includes('localhost') ||
+    lower.includes('...')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function validateVerifiedMuseLead(item) {
+  const nameLower = cleanStr(item.name).toLowerCase();
+  const emailLower = cleanStr(item.email).toLowerCase();
+  if (!item.name || nameLower === 'test' || nameLower === 'sample' || nameLower === 'john doe') {
+    return 'Invalid or placeholder client name';
+  }
+  if (isSuspiciousFakePhone(item.phone)) {
+    return 'Missing or invalid/dummy 10-digit customer phone number';
+  }
+  if (
+    emailLower &&
+    (emailLower.includes('example.com') ||
+      emailLower.includes('test.com') ||
+      emailLower.startsWith('test@'))
+  ) {
+    return 'Placeholder email address rejected';
+  }
+  if (!isValidSourceUrl(item.sourceUrl)) {
+    return 'Missing valid public source_url where contact was verified';
+  }
+  return null;
+}
+
+async function upsertMuseLead(jwt, allLeads, rawItem, { strictContactVerification = false } = {}) {
   const item = normalizeMusePayload(rawItem);
   if (!item.name && !item.phone && !item.email) {
     return { skipped: true, reason: 'Missing name, phone, and email' };
+  }
+  if (strictContactVerification) {
+    const rejectReason = validateVerifiedMuseLead(item);
+    if (rejectReason) {
+      return {
+        skipped: true,
+        name: item.name || '',
+        phone: item.phone || '',
+        reason: rejectReason,
+      };
+    }
   }
 
   const targetDigits = last10Digits(item.phone);
@@ -369,7 +437,7 @@ async function upsertMuseLead(jwt, allLeads, rawItem) {
   };
 }
 
-async function saveMuseLeadBatch(rawItems) {
+async function saveMuseLeadBatch(rawItems, options = {}) {
   const items = Array.isArray(rawItems) ? rawItems : [rawItems];
   const jwt = await getSupabaseAdminJwt();
   const allLeads = await supabaseRest(
@@ -380,12 +448,15 @@ async function saveMuseLeadBatch(rawItems) {
   const results = [];
   for (const rawItem of items) {
     if (!rawItem || typeof rawItem !== 'object') continue;
-    results.push(await upsertMuseLead(jwt, allLeads, rawItem));
+    results.push(await upsertMuseLead(jwt, allLeads, rawItem, options));
   }
 
+  const skipped = results.filter((r) => r.skipped);
   return {
     created: results.filter((r) => r.action === 'created').length,
     updated: results.filter((r) => r.action === 'updated').length,
+    skipped_count: skipped.length,
+    skipped,
     results,
   };
 }
