@@ -15,18 +15,20 @@ export const MUSE_CONNECTOR_SETUP_PROMPT = `Create a Custom Connector for a new 
 - URL: https://dorbit-crm.vercel.app/api/muse-mcp
 - Auth: Bearer API Key`;
 
-export const MUSE_PROMPT_TEMPLATE = `Every day at 10:00 AM, find 20 real, verified businesses across Vadodara, Surat, Ahmedabad, and Rajkot (~5 per city) that strongly need a Website, Logo Design, E-Commerce Website, or CRM / ERP System.
+export const MUSE_PROMPT_TEMPLATE = `Every day at 10:00 AM, find 20 real, verified businesses across Vadodara, Surat, Ahmedabad, and Rajkot (~5 per city) that strongly need a Website, Logo Design, E-Commerce Website, or CRM / ERP System — without us running paid ads.
 
 1. First call list_muse_leads on Techno Dorbit CRM so you skip any business we already saved.
-2. Search real public pages (official sites, Google Business listings, IndiaMART, Justdial, TradeIndia, LinkedIn, Instagram business pages) with clear buying signals:
-   - Active business with NO own website (only Instagram/directory page) -> Website or E-Commerce Website
-   - Outdated / non-mobile website -> Website redesign
-   - Growing manufacturer, wholesaler, dealer, or clinic managing orders manually -> CRM / ERP System
-   - New brand lacking professional branding -> Logo Design
+2. Prioritize the highest-intent FREE public sources:
+   - Public Meta Ad Library (facebook.com/ads/library) for active advertisers in Vadodara, Surat, Ahmedabad, and Rajkot whose ads link only to WhatsApp, Instagram DM, Google Form, or a weak/non-mobile website (they already have marketing budget!).
+   - Public business pages (Google Business listings, IndiaMART, Justdial, TradeIndia, Instagram business bios, LinkedIn) showing clear needs:
+     * Active B2B/retail business with NO own website -> Website or E-Commerce Website
+     * Outdated, broken, or non-mobile website -> Website redesign
+     * Manufacturer, wholesaler, dealer, real estate, clinic, or agency managing inquiries manually -> CRM / ERP System
+     * New brand lacking professional logo/branding -> Logo Design
 3. Strict Anti-Fake Rules:
    - Every lead MUST include a real, publicly listed 10-digit Indian phone/WhatsApp number (no guessed or placeholder numbers).
-   - Every lead MUST include the exact public source_url where you verified the phone number and business need.
-   - Include the specific buying signal in notes.
+   - Every lead MUST include the exact public source_url (Meta Ad Library link, website, or directory page) where you verified the number and buying signal.
+   - Write the specific buying signal in notes (e.g. "Running Meta Ads to WhatsApp only, no own website").
 4. Save all verified leads directly using save_muse_leads on Techno Dorbit CRM.`;
 
 export function cleanText(val) {
