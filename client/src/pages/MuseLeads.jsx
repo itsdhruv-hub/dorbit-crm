@@ -28,6 +28,7 @@ import { formatDate } from '../utils/format';
 import {
   MUSE_CONNECTOR_SETUP_PROMPT,
   MUSE_PROMPT_TEMPLATE,
+  MUSE_THREADS_BUYER_PROMPT,
   MUSE_SERVICE_OPTIONS,
   getVerificationMeta,
   parseMuseImportText,
@@ -900,7 +901,46 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                 }}
               >
                 <div className="jd-biz-title" style={{ margin: 0 }}>
-                  2. Lead-Finder Prompt for iPhone Muse
+                  2. Threads &amp; Active Buyer Posts Prompt (High Intent)
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => copyValue('threadsPrompt', MUSE_THREADS_BUYER_PROMPT)}
+                >
+                  {copiedKey === 'threadsPrompt' ? <Check size={13} /> : <Copy size={13} />}
+                  {copiedKey === 'threadsPrompt' ? 'Copied' : 'Copy Threads Prompt'}
+                </button>
+              </div>
+              <pre
+                style={{
+                  margin: 0,
+                  padding: 10,
+                  borderRadius: 8,
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  fontSize: 12,
+                  whiteSpace: 'pre-wrap',
+                  color: '#334155',
+                  fontFamily: 'inherit',
+                }}
+              >
+                {MUSE_THREADS_BUYER_PROMPT}
+              </pre>
+            </div>
+
+            <div className="jd-biz-card" style={{ marginBottom: 0 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginBottom: 8,
+                }}
+              >
+                <div className="jd-biz-title" style={{ margin: 0 }}>
+                  3. Daily Gujarat Business Prospecting Prompt (20/Day)
                 </div>
                 <button
                   type="button"
@@ -929,7 +969,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
             </div>
 
             <div className="jd-biz-card" style={{ marginBottom: 0 }}>
-              <div className="jd-biz-title">3. REST Webhook &amp; OpenAPI URL (Alternative)</div>
+              <div className="jd-biz-title">4. REST Webhook &amp; OpenAPI URL (Alternative)</div>
               <div className="form-label" style={{ marginBottom: 4 }}>
                 Webhook Endpoint (POST JSON)
               </div>

@@ -43,11 +43,12 @@ const MCP_TOOLS = [
               },
               phone: {
                 type: 'string',
-                description: 'Verified phone or WhatsApp number',
+                description:
+                  'Verified 10-digit phone or WhatsApp number (strongly preferred; if not public, provide verified email)',
               },
               email: {
                 type: 'string',
-                description: 'Verified email address',
+                description: 'Verified business or contact email address',
               },
               city_area: {
                 type: 'string',
@@ -60,14 +61,14 @@ const MCP_TOOLS = [
               },
               notes: {
                 type: 'string',
-                description: 'Specific buying signal and requirement details (why they need the service)',
+                description: 'Specific buying signal, post summary, and background check details',
               },
               source_url: {
                 type: 'string',
-                description: 'Exact public HTTPS URL where the phone number and business need were verified',
+                description: 'Exact public HTTPS URL where the requirement and contact were verified',
               },
             },
-            required: ['name', 'phone', 'city_area', 'service_wanted', 'notes', 'source_url'],
+            required: ['name', 'city_area', 'service_wanted', 'notes', 'source_url'],
           },
         },
       },

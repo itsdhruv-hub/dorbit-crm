@@ -276,16 +276,25 @@ function validateVerifiedMuseLead(item) {
   if (!item.name || nameLower === 'test' || nameLower === 'sample' || nameLower === 'john doe') {
     return 'Invalid or placeholder client name';
   }
-  if (isSuspiciousFakePhone(item.phone)) {
-    return 'Missing or invalid/dummy 10-digit customer phone number';
+  const hasPhoneInput = Boolean(cleanStr(item.phone));
+  if (hasPhoneInput && isSuspiciousFakePhone(item.phone)) {
+    return 'Invalid or dummy 10-digit customer phone number';
   }
+  const hasValidPhone = hasPhoneInput && !isSuspiciousFakePhone(item.phone);
+
   if (
     emailLower &&
     (emailLower.includes('example.com') ||
       emailLower.includes('test.com') ||
-      emailLower.startsWith('test@'))
+      emailLower.startsWith('test@') ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLower))
   ) {
-    return 'Placeholder email address rejected';
+    return 'Invalid or placeholder email address rejected';
+  }
+  const hasValidEmail = Boolean(emailLower);
+
+  if (!hasValidPhone && !hasValidEmail) {
+    return 'Missing valid 10-digit phone number or verified email address';
   }
   if (!isValidSourceUrl(item.sourceUrl)) {
     return 'Missing valid public source_url where contact was verified';

@@ -31,6 +31,20 @@ export const MUSE_PROMPT_TEMPLATE = `Every day at 10:00 AM, find 20 real, verifi
    - Write the specific buying signal in notes (e.g. "Running Meta Ads to WhatsApp only, no own website").
 4. Save all verified leads directly using save_muse_leads on Techno Dorbit CRM.`;
 
+export const MUSE_THREADS_BUYER_PROMPT = `Search public posts from the last 14 days on Threads (threads.net / threads.com), LinkedIn, X (Twitter), and India/Gujarat community posts (Vadodara, Surat, Ahmedabad, Rajkot, and nearby India) for people actively posting that they WANT to hire someone for:
+- Website / Website Redesign
+- Logo Design / Branding
+- E-Commerce Website / Online Store
+- CRM / ERP System / Custom Software
+
+Strict Background Check & Anti-Spam Rules (do NOT waste my time on junk posts):
+1. First call list_muse_leads on Techno Dorbit CRM to skip anyone already saved.
+2. SKIP agencies, freelancers, or students promoting themselves ("I make websites", "DM for logo"), skip bots/empty profiles, skip vague "free website" posts, and skip posts older than 30 days.
+3. Verify the poster's background: check their Threads/LinkedIn profile, linked Instagram bio, company website, or Google Business listing to confirm they run a real business, startup, or serious project.
+4. Trace their real contact info: pull their public 10-digit Indian phone/WhatsApp number from their profile/bio/website/Google listing (or verified business email if phone is not public — never guess or use fake numbers).
+5. In notes, write: (a) what they posted & how many days ago, (b) background verification proof (real business/profile check), and (c) exact service wanted.
+6. Put the exact Threads/LinkedIn post URL in source_url and save only genuinely qualified active buyers using save_muse_leads on Techno Dorbit CRM. (Quality over quantity — if only 2 or 3 pass background check today, save only those 2 or 3 and tell me.)`;
+
 export function cleanText(val) {
   if (val === null || val === undefined) return '';
   return String(val).replace(/\s+/g, ' ').trim();
