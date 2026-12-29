@@ -940,7 +940,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                 }}
               >
                 <div className="jd-biz-title" style={{ margin: 0 }}>
-                  3. Daily Gujarat Business Prospecting Prompt (20/Day)
+                  3. Daily Vadodara &amp; Ahmedabad Quality Leads Prompt
                 </div>
                 <button
                   type="button"

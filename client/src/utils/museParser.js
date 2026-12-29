@@ -15,35 +15,35 @@ export const MUSE_CONNECTOR_SETUP_PROMPT = `Create a Custom Connector for a new 
 - URL: https://dorbit-crm.vercel.app/api/muse-mcp
 - Auth: Bearer API Key`;
 
-export const MUSE_PROMPT_TEMPLATE = `Every day at 10:00 AM, find 20 real, verified businesses across Vadodara, Surat, Ahmedabad, and Rajkot (~5 per city) that strongly need a Website, Logo Design, E-Commerce Website, or CRM / ERP System — without us running paid ads.
+export const MUSE_PROMPT_TEMPLATE = `Update my Daily CRM lead finder to run daily at 10:00 AM IST — strictly ONLY for **Vadodara** and **Ahmedabad** (do NOT include Surat, Rajkot, or any other city). Focus strictly on HIGH QUALITY over quantity (save 3 to 8 genuine leads; never pad with weak leads).
 
 1. First call list_muse_leads on Techno Dorbit CRM so you skip any business we already saved.
-2. Prioritize the highest-intent FREE public sources:
-   - Public Meta Ad Library (facebook.com/ads/library) for active advertisers in Vadodara, Surat, Ahmedabad, and Rajkot whose ads link only to WhatsApp, Instagram DM, Google Form, or a weak/non-mobile website (they already have marketing budget!).
-   - Public business pages (Google Business listings, IndiaMART, Justdial, TradeIndia, Instagram business bios, LinkedIn) showing clear needs:
-     * Active B2B/retail business with NO own website -> Website or E-Commerce Website
-     * Outdated, broken, or non-mobile website -> Website redesign
-     * Manufacturer, wholesaler, dealer, real estate, clinic, or agency managing inquiries manually -> CRM / ERP System
-     * New brand lacking professional logo/branding -> Logo Design
-3. Strict Anti-Fake Rules:
-   - Every lead MUST include a real, publicly listed 10-digit Indian phone/WhatsApp number (no guessed or placeholder numbers).
-   - Every lead MUST include the exact public source_url (Meta Ad Library link, website, or directory page) where you verified the number and buying signal.
-   - Write the specific buying signal in notes (e.g. "Running Meta Ads to WhatsApp only, no own website").
-4. Save all verified leads directly using save_muse_leads on Techno Dorbit CRM.`;
+2. Look for genuine customers who want to build or upgrade a Website, Logo Design, E-Commerce Website, or CRM / ERP System:
+   - Priority A (Active Buyers): Recent public posts (< 30 days) on Threads, LinkedIn, X, Facebook, or Reddit (r/ahmedabad, r/vadodara) where a real business owner in Vadodara or Ahmedabad is asking to hire for Website / Logo / E-Commerce / CRM-ERP.
+   - Priority B (High-Intent Gaps): Active businesses in Vadodara or Ahmedabad whose Meta Ad Library listing / Instagram bio links to a broken or "Coming soon" site, or growing B2B brands clearly needing an online store / CRM-ERP.
+3. Strict 6-Point Verification Checklist (ALL 6 must pass before saving):
+   - Strictly Vadodara or Ahmedabad ONLY (skip every other city).
+   - Skip agencies, freelancers, students, bots, and self-promo posts.
+   - Cross-check background across 2+ public sources (Threads/Instagram + Google Business / website / IndiaMART / LinkedIn) to prove it is a real, active business.
+   - Include a real, publicly listed 10-digit Indian phone/WhatsApp number (or verified business email if no phone is public — never guess or use dummy numbers).
+   - Put the exact public post/listing URL in source_url.
+   - Write the full background verification proof + exact need in notes.
+4. Save only leads that pass all 6 checks using save_muse_leads on Techno Dorbit CRM.`;
 
-export const MUSE_THREADS_BUYER_PROMPT = `Search public posts from the last 14 days on Threads (threads.net / threads.com), LinkedIn, X (Twitter), and India/Gujarat community posts (Vadodara, Surat, Ahmedabad, Rajkot, and nearby India) for people actively posting that they WANT to hire someone for:
+export const MUSE_THREADS_BUYER_PROMPT = `Search public posts from the last 14 days on Threads (threads.net / threads.com), LinkedIn, X (Twitter), and local communities ONLY for **Vadodara** and **Ahmedabad** (do NOT search Surat, Rajkot, or other cities) for real business owners actively posting that they WANT to hire someone for:
 - Website / Website Redesign
 - Logo Design / Branding
 - E-Commerce Website / Online Store
 - CRM / ERP System / Custom Software
 
-Strict Background Check & Anti-Spam Rules (do NOT waste my time on junk posts):
+Strict Background Check & Quality Rules (quality over quantity — even 1 or 2 real leads is great):
 1. First call list_muse_leads on Techno Dorbit CRM to skip anyone already saved.
-2. SKIP agencies, freelancers, or students promoting themselves ("I make websites", "DM for logo"), skip bots/empty profiles, skip vague "free website" posts, and skip posts older than 30 days.
-3. Verify the poster's background: check their Threads/LinkedIn profile, linked Instagram bio, company website, or Google Business listing to confirm they run a real business, startup, or serious project.
-4. Trace their real contact info: pull their public 10-digit Indian phone/WhatsApp number from their profile/bio/website/Google listing (or verified business email if phone is not public — never guess or use fake numbers).
-5. In notes, write: (a) what they posted & how many days ago, (b) background verification proof (real business/profile check), and (c) exact service wanted.
-6. Put the exact Threads/LinkedIn post URL in source_url and save only genuinely qualified active buyers using save_muse_leads on Techno Dorbit CRM. (Quality over quantity — if only 2 or 3 pass background check today, save only those 2 or 3 and tell me.)`;
+2. City Filter: Strictly Vadodara or Ahmedabad ONLY.
+3. Spam/Agency Filter: SKIP web/marketing agencies, freelancers, students ("I make websites", "DM for logo"), bots/empty profiles, vague "free website" posts, and posts older than 30 days.
+4. Background Verification: Check the poster's Threads/LinkedIn profile, linked Instagram bio, company website, or Google Business listing to verify they run a real business, brand, or serious startup.
+5. Contact Trace: Pull their real public 10-digit Indian phone/WhatsApp number from their profile/bio/website/Google listing (or verified business email if phone isn't public — never guess).
+6. In notes, write: (a) what they posted & date, (b) 2-source background verification proof, and (c) exact service wanted.
+7. Put the exact Threads/LinkedIn post URL in source_url and save only genuinely qualified buyers using save_muse_leads on Techno Dorbit CRM.`;
 
 export function cleanText(val) {
   if (val === null || val === undefined) return '';

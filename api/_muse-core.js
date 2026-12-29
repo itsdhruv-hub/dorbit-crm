@@ -299,6 +299,9 @@ function validateVerifiedMuseLead(item) {
   if (!isValidSourceUrl(item.sourceUrl)) {
     return 'Missing valid public source_url where contact was verified';
   }
+  if (cleanStr(item.note).length < 15) {
+    return 'Include specific background verification proof and buying signal in notes';
+  }
   return null;
 }
 
