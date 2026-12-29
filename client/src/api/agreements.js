@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { parseProjectNotesAndStatus } from '../utils/projectStatus';
 import { buildTermsSnapshot, computeAgreementHash } from '../utils/agreementContent';
 import { todayDateKey } from '../utils/format';
 
@@ -104,10 +105,15 @@ export async function getCustomerFullDetails(customerId) {
         category_name: customer.customer_categories?.name || null,
         services: parseServicesList(customer.services, customer.customer_categories?.name),
       },
-      projects: (projects || []).map((p) => ({
-        ...p,
-        services: parseServicesList(p.services),
-      })),
+      projects: (projects || []).map((p) => {
+        const { project_status, notes } = parseProjectNotesAndStatus(p.notes, p.project_status, p.stage);
+        return {
+          ...p,
+          notes,
+          project_status,
+          services: parseServicesList(p.services),
+        };
+      }),
       agreements: [],
       latestAgreement: null,
       versions: [],
@@ -151,10 +157,15 @@ export async function getCustomerFullDetails(customerId) {
       category_name: customer.customer_categories?.name || null,
       services: parseServicesList(customer.services, customer.customer_categories?.name),
     },
-    projects: (projects || []).map((p) => ({
-      ...p,
-      services: parseServicesList(p.services),
-    })),
+    projects: (projects || []).map((p) => {
+      const { project_status, notes } = parseProjectNotesAndStatus(p.notes, p.project_status, p.stage);
+      return {
+        ...p,
+        notes,
+        project_status,
+        services: parseServicesList(p.services),
+      };
+    }),
     agreements: agrList,
     latestAgreement: latest,
     versions,

@@ -12,11 +12,13 @@ import {
   LogOut,
   Volume2,
   VolumeX,
+  Sparkles,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
   { id: 'leads', label: 'Leads', shortLabel: 'Leads', icon: UserPlus },
+  { id: 'muse-leads', label: 'Muse AI Leads', shortLabel: 'Muse AI', icon: Sparkles },
   { id: 'customers', label: 'Customers', shortLabel: 'Clients', icon: Users },
   { id: 'projects', label: 'Projects', shortLabel: 'Projects', icon: FolderKanban },
   { id: 'wallet', label: 'Wallet', shortLabel: 'Wallet', icon: Wallet },
@@ -26,6 +28,10 @@ const NAV_ITEMS = [
 const PAGE_META = {
   dashboard: { title: 'Dashboard', subtitle: 'Earnings, follow-ups & agency overview' },
   leads: { title: 'Leads', subtitle: 'Track inquiries, follow-up calls & convert deals' },
+  'muse-leads': {
+    title: 'Muse AI Leads',
+    subtitle: 'Verified client contacts & service requirements from Muse AI',
+  },
   customers: { title: 'Customers', subtitle: 'Clients organized by service category' },
   projects: { title: 'Projects', subtitle: 'Manage project stages & generate invoices' },
   wallet: { title: 'Partner Wallet', subtitle: 'Monthly capital added by the 3 partners' },
@@ -36,6 +42,7 @@ export default function Layout({
   activePage,
   onNavigate,
   dueFollowUpsCount = 0,
+  museLeadsCount = 0,
   soundEnabled = true,
   onOpenReminderSettings,
   userEmail = '',
@@ -95,6 +102,15 @@ export default function Layout({
                 {item.id === 'leads' && dueFollowUpsCount > 0 && (
                   <span className="nav-badge" title="Follow-up time done — call now">
                     {dueFollowUpsCount}
+                  </span>
+                )}
+                {item.id === 'muse-leads' && museLeadsCount > 0 && (
+                  <span
+                    className="nav-badge"
+                    style={{ background: '#ede9fe', color: '#6d28d9' }}
+                    title="Muse AI leads waiting for review"
+                  >
+                    {museLeadsCount}
                   </span>
                 )}
               </button>
@@ -184,6 +200,11 @@ export default function Layout({
                 <Icon size={19} />
                 {item.id === 'leads' && dueFollowUpsCount > 0 && (
                   <span className="mobile-tab-badge">{dueFollowUpsCount}</span>
+                )}
+                {item.id === 'muse-leads' && museLeadsCount > 0 && (
+                  <span className="mobile-tab-badge" style={{ background: '#7c3aed' }}>
+                    {museLeadsCount}
+                  </span>
                 )}
               </span>
               <span className="mobile-tab-label">{item.shortLabel}</span>

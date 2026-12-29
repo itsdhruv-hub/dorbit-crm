@@ -27,6 +27,7 @@ import { api, JUSTDIAL_WEBHOOK_URL } from '../api/client';
 import Modal from '../components/Modal';
 import { sanitizeWhatsAppNumber } from '../utils/agreementContent';
 import { downloadFollowUpCalendarReminder } from '../utils/notifications';
+import { PROJECT_STATUSES } from '../utils/projectStatus';
 import {
   formatDate,
   formatDateTime,
@@ -117,6 +118,7 @@ export default function Leads({ onRefreshDue }) {
   const [selectedServices, setSelectedServices] = useState([]);
   const [createProject, setCreateProject] = useState(true);
   const [projectTitle, setProjectTitle] = useState('');
+  const [projectStatus, setProjectStatus] = useState('Ongoing');
   const [totalAmount, setTotalAmount] = useState('');
   const [advanceAmount, setAdvanceAmount] = useState('');
 
@@ -281,6 +283,7 @@ export default function Leads({ onRefreshDue }) {
     setSelectedServices(categories[0]?.name ? [categories[0].name] : []);
     setCreateProject(true);
     setProjectTitle(`${lead.name} Project`);
+    setProjectStatus('Ongoing');
     setTotalAmount('');
     setAdvanceAmount('');
     setConvertModal(lead);
@@ -308,6 +311,7 @@ export default function Leads({ onRefreshDue }) {
         services: selectedServices,
         create_project: createProject,
         project_title: projectTitle,
+        project_status: projectStatus,
         total_amount: Number(totalAmount) || 0,
         advance_amount: Number(advanceAmount) || 0,
       });
@@ -549,6 +553,14 @@ export default function Leads({ onRefreshDue }) {
                             {lead.source === 'Justdial' && (
                               <span className="jd-source-pill">Justdial</span>
                             )}
+                            {lead.source === 'Muse AI' && (
+                              <span
+                                className="badge badge-purple"
+                                style={{ marginLeft: 6, fontSize: 10.5, padding: '1px 6px' }}
+                              >
+                                Muse AI
+                              </span>
+                            )}
                           </div>
                           {(lead.company_name || lead.city_area) && (
                             <div style={{ fontSize: 12, color: '#0369a1', fontWeight: 500, marginTop: 2 }}>
@@ -668,6 +680,14 @@ export default function Leads({ onRefreshDue }) {
                           </button>
                           {lead.source === 'Justdial' && (
                             <span className="jd-source-pill">Justdial</span>
+                          )}
+                          {lead.source === 'Muse AI' && (
+                            <span
+                              className="badge badge-purple"
+                              style={{ marginLeft: 6, fontSize: 10.5, padding: '1px 6px' }}
+                            >
+                              Muse AI
+                            </span>
                           )}
                         </div>
                         {(lead.company_name || lead.city_area) && (
@@ -1154,14 +1174,30 @@ export default function Leads({ onRefreshDue }) {
 
             {createProject && (
               <>
-                <div className="form-field">
-                  <label className="form-label">Project Title</label>
-                  <input
-                    className="input"
-                    required
-                    value={projectTitle}
-                    onChange={(e) => setProjectTitle(e.target.value)}
-                  />
+                <div className="form-grid" style={{ marginBottom: 14 }}>
+                  <div className="form-field" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Project Title</label>
+                    <input
+                      className="input"
+                      required
+                      value={projectTitle}
+                      onChange={(e) => setProjectTitle(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-field" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Project Status</label>
+                    <select
+                      className="select"
+                      value={projectStatus}
+                      onChange={(e) => setProjectStatus(e.target.value)}
+                    >
+                      {PROJECT_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <div className="form-grid">
                   <div className="form-field">

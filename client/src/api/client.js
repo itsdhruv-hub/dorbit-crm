@@ -1,5 +1,98 @@
 import { supabase } from '../lib/supabase';
 import { currentMonthKey, isFollowUpDueLocal, todayDateKey } from '../utils/format';
+import {
+  buildProjectNotesWithStatus,
+  normalizeProjectStatus,
+  parseProjectNotesAndStatus,
+  stripProjectStatusTag,
+  syncProjectStatusWithStage,
+  syncStageWithProjectStatus,
+} from '../utils/projectStatus';
+import {
+  cleanText,
+  detectServiceWanted,
+  extractDigits10,
+  getVerificationMeta,
+} from '../utils/museParser';
+
+let projectStatusColumnSupported = null;
+
+function isMissingProjectStatusColumnError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return msg.includes('project_status');
+}
+
+function isExtendedLeadColumnError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    msg.includes('source') ||
+    msg.includes('company_name') ||
+    msg.includes('city_area') ||
+    msg.includes('jd_details')
+  );
+}
+
+function formatProjectRow(raw, extra = {}) {
+  const cust = raw.customers || {};
+  const custCat = cust.customer_categories?.name || null;
+  const svcs = parseServices(raw.services);
+  const fallbackSvcs = parseServices(cust.services, custCat);
+  const { project_status, notes } = parseProjectNotesAndStatus(
+    raw.notes,
+    raw.project_status,
+    raw.stage
+  );
+  return {
+    ...raw,
+    notes,
+    project_status,
+    customer_name: cust.name || extra.customer_name || '',
+    customer_phone: cust.phone || extra.customer_phone || '',
+    customer_email: cust.email || extra.customer_email || '',
+    category_name: custCat,
+    services: svcs.length ? svcs : fallbackSvcs,
+    extra_services: parseExtraServices(raw.services),
+    ...extra,
+  };
+}
+
+async function persistProjectWrite(mode, payload, id = null) {
+  const status = normalizeProjectStatus(payload.project_status, payload.stage);
+  const cleanNotes = stripProjectStatusTag(payload.notes);
+
+  const runWrite = async (rowPayload) => {
+    const query =
+      mode === 'insert'
+        ? supabase.from('projects').insert(rowPayload)
+        : supabase.from('projects').update(rowPayload).eq('id', id);
+    return query
+      .select('*, customers(name, phone, email, services, customer_categories(name, color))')
+      .single();
+  };
+
+  if (projectStatusColumnSupported !== false) {
+    const { data, error } = await runWrite({
+      ...payload,
+      project_status: status,
+      notes: cleanNotes,
+    });
+    if (!error) {
+      projectStatusColumnSupported = true;
+      return data;
+    }
+    if (!isMissingProjectStatusColumnError(error)) {
+      throwIfError(error);
+    }
+    projectStatusColumnSupported = false;
+  }
+
+  const fallbackPayload = { ...payload };
+  delete fallbackPayload.project_status;
+  fallbackPayload.notes = buildProjectNotesWithStatus(cleanNotes, status);
+  const { data, error } = await runWrite(fallbackPayload);
+  throwIfError(error);
+  return data;
+}
 
 function throwIfError(error) {
   if (error) throw new Error(error.message || 'Database error');
@@ -71,6 +164,11 @@ const OUTCOME_TAG_RE = /^\[Outcome:\s*([^\]]+)\]\s*/;
 
 export const JUSTDIAL_WEBHOOK_URL =
   'https://dorbit-crm.vercel.app/api/justdial-webhook?token=td-jd-2026-9687567294';
+export const MUSE_API_TOKEN = 'td-muse-2026-9687567294';
+export const MUSE_MCP_URL = 'https://dorbit-crm.vercel.app/api/muse-mcp';
+export const MUSE_WEBHOOK_URL =
+  `https://dorbit-crm.vercel.app/api/muse-webhook?token=${MUSE_API_TOKEN}`;
+export const MUSE_OPENAPI_URL = `${MUSE_WEBHOOK_URL}&spec=openapi`;
 
 function stripEmptyObj(obj) {
   const out = {};
@@ -115,7 +213,11 @@ function parseLeadOutcome(lead) {
     location: lead.city_area || jd.location,
   });
 
-  const source = lead.source === 'Justdial' || cleanJd.source === 'Justdial' ? 'Justdial' : 'Manual';
+  const rawSource = cleanJd.source || lead.source || 'Manual';
+  const source =
+    rawSource === 'Justdial' || rawSource === 'Muse AI' ? rawSource : 'Manual';
+  const isMuseStaged =
+    source === 'Muse AI' && String(cleanJd.muse_promoted || '') !== 'true';
 
   return {
     ...lead,
@@ -124,6 +226,10 @@ function parseLeadOutcome(lead) {
     source,
     company_name: cleanJd.company_name || '',
     city_area: cleanJd.location || '',
+    service_wanted: cleanJd.service_wanted || '',
+    source_url: cleanJd.source_url || '',
+    verification_status: cleanJd.verification_status || '',
+    is_muse_staged: isMuseStaged,
     jd_details: cleanJd,
   };
 }
@@ -173,7 +279,7 @@ export const api = {
       supabase.from('customers').select('*', { count: 'exact', head: true }),
       supabase
         .from('projects')
-        .select('*, customers(name, services, customer_categories(name))')
+        .select('*, customers(name, phone, services, customer_categories(name))')
         .order('updated_at', { ascending: false }),
       supabase.from('customer_categories').select('*').order('id', { ascending: true }),
       supabase.from('wallet_entries').select('amount'),
@@ -229,13 +335,24 @@ export const api = {
       };
     });
 
-    const due_followups = leadList
+    const parsedLeads = (leadList || []).map((raw) => parseLeadOutcome(raw));
+    const crmLeads = parsedLeads.filter((l) => !l.is_muse_staged);
+    const museStagedLeads = parsedLeads.filter((l) => l.is_muse_staged);
+
+    const due_followups = crmLeads
       .filter((l) => isFollowUpDueLocal(l))
       .sort((a, b) => new Date(a.follow_up_at) - new Date(b.follow_up_at));
 
-    const openLeads = leadList.filter((l) => l.status === 'New' || l.status === 'Follow-up').length;
-    const activeProjects = projList.filter((p) => p.stage !== 'Completed');
-    const completedProjects = projList.filter((p) => p.stage === 'Completed');
+    const enrichedProjects = projList.map((p) => formatProjectRow(p));
+    const openLeads = crmLeads.filter((l) => l.status === 'New' || l.status === 'Follow-up').length;
+    const unfinishedProjects = enrichedProjects.filter((p) => p.project_status !== 'Completed');
+    const ongoingProjects = unfinishedProjects.filter((p) => p.project_status === 'Ongoing');
+    const pendingProjects = unfinishedProjects.filter((p) => p.project_status === 'Pending');
+    const notStartedProjects = unfinishedProjects.filter((p) => p.project_status === 'Not Started');
+    const finalizeProjects = unfinishedProjects.filter(
+      (p) => p.project_status === 'Finalize with Client'
+    );
+    const completedProjects = enrichedProjects.filter((p) => p.project_status === 'Completed');
 
     // Service / Category revenue & quoted total breakdown
     const bucketMap = new Map();
@@ -423,11 +540,16 @@ export const api = {
       due_followups,
       category_breakdown,
       counts: {
-        total_leads: leadList.length,
+        total_leads: crmLeads.length,
         open_leads: openLeads,
         due_followups: due_followups.length,
+        muse_ai_leads: museStagedLeads.length,
         total_customers: totalCustomers || 0,
-        active_projects: activeProjects.length,
+        active_projects: unfinishedProjects.length,
+        ongoing_projects: ongoingProjects.length,
+        pending_projects: pendingProjects.length,
+        not_started_projects: notStartedProjects.length,
+        finalize_projects: finalizeProjects.length,
         completed_projects: completedProjects.length,
         wallet_total: (walletEntries || []).reduce((s, w) => s + Number(w.amount || 0), 0),
       },
@@ -435,10 +557,8 @@ export const api = {
         ...i,
         project_title: i.projects?.title || null,
       })),
-      active_projects: activeProjects.slice(0, 5).map((p) => ({
-        ...p,
-        customer_name: p.customers?.name || '',
-      })),
+      unfinished_projects: unfinishedProjects,
+      active_projects: unfinishedProjects.slice(0, 5),
     };
   },
 
@@ -453,13 +573,15 @@ export const api = {
     const { data, error } = await q;
     throwIfError(error);
 
-    let rows = (data || []).map((raw) => {
-      const l = parseLeadOutcome(raw);
-      return {
-        ...l,
-        is_followup_due: isFollowUpDueLocal(l),
-      };
-    });
+    let rows = (data || [])
+      .map((raw) => {
+        const l = parseLeadOutcome(raw);
+        return {
+          ...l,
+          is_followup_due: isFollowUpDueLocal(l),
+        };
+      })
+      .filter((l) => !l.is_muse_staged);
 
     if (params.status === 'Active') {
       rows = rows.filter((l) => ACTIVE_LEAD_STATUSES.includes(l.status));
@@ -628,24 +750,21 @@ export const api = {
     if (body.create_project) {
       const adv = Math.max(0, Number(body.advance_amount) || 0);
       const tot = Math.max(0, Number(body.total_amount) || 0);
-      const { data: createdProj, error: projErr } = await supabase
-        .from('projects')
-        .insert({
-          title: body.project_title?.trim() || `${lead.name} Project`,
-          customer_id: customer.id,
-          stage: 'Planning',
-          services: cleanServices,
-          total_amount: tot,
-          advance_amount: adv,
-          advance_date: adv > 0 ? todayDateKey() : null,
-          advance_note: (body.advance_note || '').trim(),
-          start_date: todayDateKey(),
-          notes: lead.note || '',
-        })
-        .select()
-        .single();
-      throwIfError(projErr);
-      project = createdProj;
+      const projStatus = normalizeProjectStatus(body.project_status || 'Ongoing', 'Planning');
+      const createdProj = await persistProjectWrite('insert', {
+        title: body.project_title?.trim() || `${lead.name} Project`,
+        customer_id: customer.id,
+        stage: syncStageWithProjectStatus(projStatus, 'Planning'),
+        project_status: projStatus,
+        services: cleanServices,
+        total_amount: tot,
+        advance_amount: adv,
+        advance_date: adv > 0 ? todayDateKey() : null,
+        advance_note: (body.advance_note || '').trim(),
+        start_date: todayDateKey(),
+        notes: lead.note || '',
+      });
+      project = formatProjectRow(createdProj);
     }
 
     return { customer, project };
@@ -710,6 +829,280 @@ export const api = {
     const { error } = await supabase.from('leads').delete().eq('id', id);
     throwIfError(error);
     return { success: true };
+  },
+
+  // Muse AI Leads
+  async getMuseLeads(params = {}) {
+    const { data, error } = await supabase
+      .from('leads')
+      .select('*')
+      .neq('status', 'Deal Done')
+      .order('created_at', { ascending: false });
+    throwIfError(error);
+
+    let rows = (data || [])
+      .map((raw) => parseLeadOutcome(raw))
+      .filter((l) => l.is_muse_staged);
+
+    if (params.service && params.service !== 'All') {
+      rows = rows.filter(
+        (l) =>
+          (l.service_wanted || '').toLowerCase() === params.service.toLowerCase()
+      );
+    }
+
+    if (params.search && params.search.trim()) {
+      const term = params.search.trim().toLowerCase();
+      rows = rows.filter(
+        (l) =>
+          l.name?.toLowerCase().includes(term) ||
+          l.company_name?.toLowerCase().includes(term) ||
+          l.phone?.toLowerCase().includes(term) ||
+          l.email?.toLowerCase().includes(term) ||
+          l.city_area?.toLowerCase().includes(term) ||
+          l.service_wanted?.toLowerCase().includes(term) ||
+          l.note?.toLowerCase().includes(term)
+      );
+    }
+
+    return rows;
+  },
+
+  async saveMuseLeads(items = []) {
+    const list = Array.isArray(items) ? items : [items];
+    const { data: existingRows, error: fetchErr } = await supabase
+      .from('leads')
+      .select('*')
+      .neq('status', 'Deal Done');
+    throwIfError(fetchErr);
+
+    const existingPool = existingRows || [];
+    let created = 0;
+    let updated = 0;
+
+    for (const rawItem of list) {
+      const name = cleanText(rawItem.name || rawItem.company_name);
+      const companyName = cleanText(rawItem.company_name || name);
+      const phone = cleanText(rawItem.phone);
+      const email = cleanText(rawItem.email);
+      const cityArea = cleanText(rawItem.city_area);
+      const serviceWanted = detectServiceWanted(rawItem.service_wanted || rawItem.note);
+      const notes = cleanText(rawItem.notes || rawItem.note || serviceWanted);
+      const sourceUrl = cleanText(rawItem.source_url);
+      if (!name && !phone && !email) continue;
+
+      const verMeta = getVerificationMeta({ phone, email });
+      const digits10 = extractDigits10(phone);
+      const emailLower = email.toLowerCase();
+
+      const existing = existingPool.find((row) => {
+        if (digits10.length >= 10 && extractDigits10(row.phone) === digits10) return true;
+        if (emailLower && cleanText(row.email).toLowerCase() === emailLower) return true;
+        return false;
+      });
+
+      const jdMeta = stripEmptyObj({
+        ...(existing ? parseLeadOutcome(existing).jd_details : {}),
+        source: 'Muse AI',
+        company_name: companyName,
+        location: cityArea,
+        service_wanted: serviceWanted,
+        verification_status: verMeta.label,
+        source_url: sourceUrl,
+        ai_summary: notes,
+        muse_promoted:
+          existing && parseLeadOutcome(existing).jd_details?.muse_promoted === 'true'
+            ? 'true'
+            : 'false',
+      });
+
+      const followNote = `[JD_DATA]${JSON.stringify(jdMeta)}[/JD_DATA]`;
+
+      if (existing) {
+        const patchFull = {
+          name: existing.name || name,
+          phone: existing.phone || phone,
+          email: existing.email || email,
+          note: notes || existing.note,
+          company_name: companyName || existing.company_name,
+          city_area: cityArea || existing.city_area,
+          jd_details: jdMeta,
+          follow_up_note: followNote,
+        };
+        let res = await supabase
+          .from('leads')
+          .update(patchFull)
+          .eq('id', existing.id)
+          .select()
+          .single();
+        if (res.error && isExtendedLeadColumnError(res.error)) {
+          res = await supabase
+            .from('leads')
+            .update({
+              name: existing.name || name,
+              phone: existing.phone || phone,
+              email: existing.email || email,
+              note: notes || existing.note,
+              follow_up_note: followNote,
+            })
+            .eq('id', existing.id)
+            .select()
+            .single();
+        }
+        throwIfError(res.error);
+        updated += 1;
+      } else {
+        const insertFull = {
+          name: name || companyName || phone || email,
+          phone: phone || '',
+          email: email || '',
+          note: notes || serviceWanted,
+          status: 'New',
+          source: 'Muse AI',
+          company_name: companyName || '',
+          city_area: cityArea || '',
+          jd_details: jdMeta,
+          follow_up_note: followNote,
+        };
+        let res = await supabase.from('leads').insert(insertFull).select().single();
+        if (res.error && isExtendedLeadColumnError(res.error)) {
+          res = await supabase
+            .from('leads')
+            .insert({
+              name: name || companyName || phone || email,
+              phone: phone || '',
+              email: email || '',
+              note: notes || serviceWanted,
+              status: 'New',
+              follow_up_note: followNote,
+            })
+            .select()
+            .single();
+        }
+        throwIfError(res.error);
+        if (res.data) existingPool.unshift(res.data);
+        created += 1;
+      }
+    }
+
+    return { created, updated };
+  },
+
+  async updateMuseLead(id, body) {
+    const { data: existing, error: fErr } = await supabase
+      .from('leads')
+      .select('*')
+      .eq('id', id)
+      .single();
+    throwIfError(fErr);
+
+    const parsed = parseLeadOutcome(existing);
+    const name = cleanText(body.name || parsed.name);
+    const phone = cleanText(body.phone);
+    const email = cleanText(body.email);
+    const companyName = cleanText(body.company_name);
+    const cityArea = cleanText(body.city_area);
+    const serviceWanted = detectServiceWanted(body.service_wanted || body.note);
+    const notes = cleanText(body.note);
+    const sourceUrl = cleanText(body.source_url);
+    const verMeta = getVerificationMeta({ phone, email });
+
+    const jdMeta = stripEmptyObj({
+      ...parsed.jd_details,
+      source: 'Muse AI',
+      company_name: companyName,
+      location: cityArea,
+      service_wanted: serviceWanted,
+      verification_status: verMeta.label,
+      source_url: sourceUrl,
+      ai_summary: notes,
+      muse_promoted: parsed.jd_details?.muse_promoted || 'false',
+    });
+
+    const followNote = buildFollowUpNoteWithMeta({
+      existingRawNote: `[JD_DATA]${JSON.stringify(jdMeta)}[/JD_DATA]`,
+      outcomeStatus: '',
+      noteText: parsed.follow_up_note,
+    });
+
+    let res = await supabase
+      .from('leads')
+      .update({
+        name,
+        phone,
+        email,
+        note: notes || serviceWanted,
+        company_name: companyName,
+        city_area: cityArea,
+        jd_details: jdMeta,
+        follow_up_note: followNote,
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (res.error && isExtendedLeadColumnError(res.error)) {
+      res = await supabase
+        .from('leads')
+        .update({
+          name,
+          phone,
+          email,
+          note: notes || serviceWanted,
+          follow_up_note: followNote,
+        })
+        .eq('id', id)
+        .select()
+        .single();
+    }
+    throwIfError(res.error);
+    return parseLeadOutcome(res.data);
+  },
+
+  async promoteMuseLeadToCrm(id) {
+    const { data: existing, error: fErr } = await supabase
+      .from('leads')
+      .select('*')
+      .eq('id', id)
+      .single();
+    throwIfError(fErr);
+
+    const parsed = parseLeadOutcome(existing);
+    const jdMeta = stripEmptyObj({
+      ...parsed.jd_details,
+      source: 'Muse AI',
+      muse_promoted: 'true',
+    });
+    const followNote = buildFollowUpNoteWithMeta({
+      existingRawNote: `[JD_DATA]${JSON.stringify(jdMeta)}[/JD_DATA]`,
+      outcomeStatus: '',
+      noteText: parsed.follow_up_note,
+    });
+
+    let res = await supabase
+      .from('leads')
+      .update({
+        status: 'New',
+        jd_details: jdMeta,
+        follow_up_note: followNote,
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (res.error && isExtendedLeadColumnError(res.error)) {
+      res = await supabase
+        .from('leads')
+        .update({
+          status: 'New',
+          follow_up_note: followNote,
+        })
+        .eq('id', id)
+        .select()
+        .single();
+    }
+    throwIfError(res.error);
+    return parseLeadOutcome(res.data);
   },
 
   // Customers & Categories
@@ -866,24 +1259,20 @@ export const api = {
     throwIfError(pErr || iErr);
 
     let rows = (projs || []).map((p) => {
-      const cust = p.customers || {};
-      const custCat = cust.customer_categories?.name || null;
-      const svcs = parseServices(p.services);
-      const fallbackSvcs = parseServices(cust.services, custCat);
       const latestInv = (invs || []).find((i) => i.project_id === p.id);
-      return {
-        ...p,
-        customer_name: cust.name || '',
-        customer_phone: cust.phone || '',
-        customer_email: cust.email || '',
-        category_name: custCat,
-        services: svcs.length ? svcs : fallbackSvcs,
-        extra_services: parseExtraServices(p.services),
+      return formatProjectRow(p, {
         latest_invoice_id: latestInv?.id || null,
         latest_invoice_number: latestInv?.invoice_number || null,
-      };
+      });
     });
 
+    if (params.project_status && params.project_status !== 'All') {
+      if (params.project_status === 'Unfinished') {
+        rows = rows.filter((p) => p.project_status !== 'Completed');
+      } else {
+        rows = rows.filter((p) => p.project_status === params.project_status);
+      }
+    }
     if (params.stage && params.stage !== 'All') {
       rows = rows.filter((p) => p.stage === params.stage);
     }
@@ -918,21 +1307,9 @@ export const api = {
     ]);
     throwIfError(pErr || iErr);
 
-    const cust = p.customers || {};
-    const custCat = cust.customer_categories?.name || null;
-    const svcs = parseServices(p.services);
-    const fallbackSvcs = parseServices(cust.services, custCat);
-
-    return {
-      ...p,
-      customer_name: cust.name || '',
-      customer_phone: cust.phone || '',
-      customer_email: cust.email || '',
-      category_name: custCat,
-      services: svcs.length ? svcs : fallbackSvcs,
-      extra_services: parseExtraServices(p.services),
+    return formatProjectRow(p, {
       invoices: invoices || [],
-    };
+    });
   },
 
   async createProject(body) {
@@ -942,25 +1319,24 @@ export const api = {
     const serializedServices = serializeProjectServices(body.services, body.extra_services);
     const adv = Math.max(0, Number(body.advance_amount) || 0);
     const tot = Math.max(0, Number(body.total_amount) || 0);
+    const rawStage = body.stage || 'Planning';
+    const project_status = normalizeProjectStatus(body.project_status, rawStage);
+    const stage = syncStageWithProjectStatus(project_status, rawStage);
 
-    const { data, error } = await supabase
-      .from('projects')
-      .insert({
-        title: body.title.trim(),
-        customer_id: Number(body.customer_id),
-        stage: body.stage || 'Planning',
-        services: serializedServices,
-        total_amount: tot,
-        advance_amount: adv,
-        advance_date: body.advance_date || (adv > 0 ? todayDateKey() : null),
-        advance_note: (body.advance_note || '').trim(),
-        start_date: body.start_date || todayDateKey(),
-        notes: (body.notes || '').trim(),
-      })
-      .select()
-      .single();
-    throwIfError(error);
-    return data;
+    const data = await persistProjectWrite('insert', {
+      title: body.title.trim(),
+      customer_id: Number(body.customer_id),
+      stage,
+      project_status,
+      services: serializedServices,
+      total_amount: tot,
+      advance_amount: adv,
+      advance_date: body.advance_date || (adv > 0 ? todayDateKey() : null),
+      advance_note: (body.advance_note || '').trim(),
+      start_date: body.start_date || todayDateKey(),
+      notes: (body.notes || '').trim(),
+    });
+    return formatProjectRow(data);
   },
 
   async updateProject(id, body) {
@@ -970,13 +1346,17 @@ export const api = {
     const serializedServices = serializeProjectServices(body.services, body.extra_services);
     const adv = Math.max(0, Number(body.advance_amount) || 0);
     const tot = Math.max(0, Number(body.total_amount) || 0);
+    const rawStage = body.stage || 'Planning';
+    const project_status = normalizeProjectStatus(body.project_status, rawStage);
+    const stage = syncStageWithProjectStatus(project_status, rawStage);
 
-    const { data, error } = await supabase
-      .from('projects')
-      .update({
+    const data = await persistProjectWrite(
+      'update',
+      {
         title: body.title.trim(),
         customer_id: Number(body.customer_id),
-        stage: body.stage || 'Planning',
+        stage,
+        project_status,
         services: serializedServices,
         total_amount: tot,
         advance_amount: adv,
@@ -984,31 +1364,35 @@ export const api = {
         advance_note: (body.advance_note || '').trim(),
         start_date: body.start_date || null,
         notes: (body.notes || '').trim(),
-      })
-      .eq('id', id)
-      .select()
-      .single();
-    throwIfError(error);
-    return {
-      ...data,
-      services: parseServices(data.services),
-      extra_services: parseExtraServices(data.services),
-    };
+      },
+      id
+    );
+    return formatProjectRow(data);
   },
 
   async updateProjectStage(id, stage) {
-    const { data, error } = await supabase
+    const { data: existing, error: fetchErr } = await supabase
       .from('projects')
-      .update({ stage })
+      .select('*')
       .eq('id', id)
-      .select('*, customers(name, phone, email, services, customer_categories(name, color))')
       .single();
-    throwIfError(error);
+    throwIfError(fetchErr);
 
-    const cust = data.customers || {};
-    const custCat = cust.customer_categories?.name || null;
-    const svcs = parseServices(data.services);
-    const fallbackSvcs = parseServices(cust.services, custCat);
+    const parsedExisting = parseProjectNotesAndStatus(
+      existing.notes,
+      existing.project_status,
+      existing.stage
+    );
+    const nextStatus = syncProjectStatusWithStage(stage, parsedExisting.project_status);
+    const data = await persistProjectWrite(
+      'update',
+      {
+        stage,
+        project_status: nextStatus,
+        notes: parsedExisting.notes,
+      },
+      id
+    );
 
     const { data: invs } = await supabase
       .from('invoices')
@@ -1017,17 +1401,47 @@ export const api = {
       .order('id', { ascending: false })
       .limit(1);
 
-    return {
-      ...data,
-      customer_name: cust.name || '',
-      customer_phone: cust.phone || '',
-      customer_email: cust.email || '',
-      category_name: custCat,
-      services: svcs.length ? svcs : fallbackSvcs,
-      extra_services: parseExtraServices(data.services),
+    return formatProjectRow(data, {
       latest_invoice_id: invs?.[0]?.id || null,
       latest_invoice_number: invs?.[0]?.invoice_number || null,
-    };
+    });
+  },
+
+  async updateProjectStatus(id, nextStatus) {
+    const { data: existing, error: fetchErr } = await supabase
+      .from('projects')
+      .select('*')
+      .eq('id', id)
+      .single();
+    throwIfError(fetchErr);
+
+    const parsedExisting = parseProjectNotesAndStatus(
+      existing.notes,
+      existing.project_status,
+      existing.stage
+    );
+    const nextStage = syncStageWithProjectStatus(nextStatus, existing.stage);
+    const data = await persistProjectWrite(
+      'update',
+      {
+        stage: nextStage,
+        project_status: nextStatus,
+        notes: parsedExisting.notes,
+      },
+      id
+    );
+
+    const { data: invs } = await supabase
+      .from('invoices')
+      .select('id, invoice_number')
+      .eq('project_id', id)
+      .order('id', { ascending: false })
+      .limit(1);
+
+    return formatProjectRow(data, {
+      latest_invoice_id: invs?.[0]?.id || null,
+      latest_invoice_number: invs?.[0]?.invoice_number || null,
+    });
   },
 
   async deleteProject(id) {

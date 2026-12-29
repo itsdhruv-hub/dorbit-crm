@@ -5,6 +5,7 @@ import Modal from './components/Modal';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
+import MuseLeads from './pages/MuseLeads';
 import Customers from './pages/Customers';
 import Projects from './pages/Projects';
 import Wallet from './pages/Wallet';
@@ -33,6 +34,7 @@ function AdminCrmApp() {
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [dueFollowUps, setDueFollowUps] = useState([]);
   const [dueFollowUpsCount, setDueFollowUpsCount] = useState(0);
+  const [museLeadsCount, setMuseLeadsCount] = useState(0);
 
   // Reminder Settings & Live Toast
   const [reminderSettings, setReminderSettings] = useState(() => getReminderSettings());
@@ -118,13 +120,32 @@ function AdminCrmApp() {
       }
     };
 
+    const refreshMuseCount = async () => {
+      try {
+        const museRows = await api.getMuseLeads();
+        if (active) setMuseLeadsCount(museRows.length);
+      } catch {
+        // ignore background check error
+      }
+    };
+
     checkDue();
+    refreshMuseCount();
     const timer = setInterval(checkDue, 15000);
     return () => {
       active = false;
       clearInterval(timer);
     };
   }, [session]);
+
+  const refreshMuseLeadsCount = async () => {
+    try {
+      const museRows = await api.getMuseLeads();
+      setMuseLeadsCount(museRows.length);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleNavigate = (page) => {
     setActivePage(page);
@@ -204,15 +225,23 @@ function AdminCrmApp() {
         activePage={activePage}
         onNavigate={handleNavigate}
         dueFollowUpsCount={dueFollowUpsCount}
+        museLeadsCount={museLeadsCount}
         soundEnabled={reminderSettings.soundEnabled}
         onOpenReminderSettings={openReminderSettings}
         userEmail={session.user?.email}
         onSignOut={handleSignOut}
       >
         {activePage === 'dashboard' && (
-          <Dashboard onNavigate={handleNavigate} onRefreshDue={setDueFollowUpsCount} />
+          <Dashboard
+            onNavigate={handleNavigate}
+            onOpenProject={openProjectDetail}
+            onRefreshDue={setDueFollowUpsCount}
+          />
         )}
         {activePage === 'leads' && <Leads onRefreshDue={setDueFollowUpsCount} />}
+        {activePage === 'muse-leads' && (
+          <MuseLeads onNavigate={handleNavigate} onRefreshCounts={refreshMuseLeadsCount} />
+        )}
         {activePage === 'customers' && (
           <Customers
             onOpenProject={openProjectDetail}

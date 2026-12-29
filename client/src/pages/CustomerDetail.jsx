@@ -36,7 +36,8 @@ import Modal from '../components/Modal';
 import { buildWhatsAppMessage, buildWhatsAppShareUrl } from '../utils/agreementContent';
 import { generateStandaloneAgreementHtml } from '../utils/agreementHtml';
 import { downloadPdfBlob, generateAgreementPdf } from '../utils/agreementPdf';
-import { formatCurrency, formatDate, formatDateTime } from '../utils/format';
+import { formatCurrency, formatDate, formatDateTime, getProjectRunningInfo } from '../utils/format';
+import { getProjectStatusMeta } from '../utils/projectStatus';
 
 const STATUS_BADGE = {
   Draft: 'badge-slate',
@@ -506,36 +507,45 @@ export default function CustomerDetail({ customerId, onBack, onOpenProject }) {
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {projects.map((p) => (
-                  <div
-                    key={p.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 12px',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: 9,
-                      gap: 10,
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>{p.title}</div>
-                      <div style={{ fontSize: 12, color: '#64748b' }}>
-                        Stage: {p.stage}
-                        {Number(p.total_amount) > 0
-                          ? ` · Quote: ${formatCurrency(p.total_amount)}`
-                          : ''}
-                      </div>
-                    </div>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => onOpenProject?.(p.id)}
+                {projects.map((p) => {
+                  const statusMeta = getProjectStatusMeta(p.project_status);
+                  const running = getProjectRunningInfo(p);
+                  return (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '10px 12px',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 9,
+                        gap: 10,
+                      }}
                     >
-                      <FolderOpen size={13} /> Open
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 600, fontSize: 13.5 }}>{p.title}</span>
+                          <span className={`badge ${statusMeta.badgeClass}`} style={{ fontSize: 11 }}>
+                            {p.project_status}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                          Stage: {p.stage} · {running.label}
+                          {Number(p.total_amount) > 0
+                            ? ` · Quote: ${formatCurrency(p.total_amount)}`
+                            : ''}
+                        </div>
+                      </div>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => onOpenProject?.(p.id)}
+                      >
+                        <FolderOpen size={13} /> Open
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

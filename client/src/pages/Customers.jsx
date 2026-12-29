@@ -6,6 +6,7 @@ import Modal from '../components/Modal';
 import CustomerDetail from './CustomerDetail';
 import { sanitizeWhatsAppNumber } from '../utils/agreementContent';
 import { formatDate, todayDateKey } from '../utils/format';
+import { PROJECT_STATUSES } from '../utils/projectStatus';
 
 const COLOR_PRESETS = ['#0EA5E9', '#10B981', '#06B6D4', '#2563EB', '#6366F1', '#F59E0B', '#EC4899'];
 
@@ -39,6 +40,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
   const [projModal, setProjModal] = useState(null); // customer
   const [projForm, setProjForm] = useState({
     title: '',
+    project_status: 'Ongoing',
     services: [],
     total_amount: '',
     advance_amount: '',
@@ -179,6 +181,7 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
     setFormError('');
     setProjForm({
       title: `${c.name} Project`,
+      project_status: 'Ongoing',
       services: c.services?.length ? c.services : c.category_name ? [c.category_name] : [],
       total_amount: '',
       advance_amount: '',
@@ -205,7 +208,8 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
       const created = await api.createProject({
         title: projForm.title,
         customer_id: projModal.id,
-        stage: 'Planning',
+        project_status: projForm.project_status,
+        stage: projForm.project_status === 'Completed' ? 'Completed' : 'Planning',
         services: projForm.services,
         total_amount: Number(projForm.total_amount) || 0,
         advance_amount: Number(projForm.advance_amount) || 0,
@@ -637,14 +641,30 @@ export default function Customers({ onOpenProject, selectedCustomerId, onSelectC
         >
           {formError && <div className="error-text">{formError}</div>}
           <form id="cust-proj-form" onSubmit={submitCustomerProject}>
-            <div className="form-field">
-              <label className="form-label">Project Title *</label>
-              <input
-                className="input"
-                required
-                value={projForm.title}
-                onChange={(e) => setProjForm({ ...projForm, title: e.target.value })}
-              />
+            <div className="form-grid" style={{ marginBottom: 14 }}>
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label className="form-label">Project Title *</label>
+                <input
+                  className="input"
+                  required
+                  value={projForm.title}
+                  onChange={(e) => setProjForm({ ...projForm, title: e.target.value })}
+                />
+              </div>
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label className="form-label">Project Status</label>
+                <select
+                  className="select"
+                  value={projForm.project_status}
+                  onChange={(e) => setProjForm({ ...projForm, project_status: e.target.value })}
+                >
+                  {PROJECT_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div className="form-field">
               <label className="form-label">Work / Services Included</label>

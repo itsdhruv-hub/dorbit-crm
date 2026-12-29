@@ -17,16 +17,17 @@ import {
   FileText,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { formatCurrency, formatDate, formatDateTime } from '../utils/format';
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  getProjectRunningInfo,
+} from '../utils/format';
 import { downloadInvoicePdf } from '../utils/invoicePdf';
-
-const STAGE_BADGE = {
-  Planning: 'badge-slate',
-  Design: 'badge-purple',
-  Development: 'badge-blue',
-  Review: 'badge-amber',
-  Completed: 'badge-green',
-};
+import {
+  UNFINISHED_PROJECT_STATUSES,
+  getProjectStatusMeta,
+} from '../utils/projectStatus';
 
 function shortScale(val) {
   const num = Number(val || 0);
@@ -35,12 +36,13 @@ function shortScale(val) {
   return String(Math.round(num));
 }
 
-export default function Dashboard({ onNavigate, onRefreshDue }) {
+export default function Dashboard({ onNavigate, onOpenProject, onRefreshDue }) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showAllCategories, setShowAllCategories] = useState(false);
+  const [projectStatusFilter, setProjectStatusFilter] = useState('All');
 
   const load = async (selectedYear = year) => {
     try {
@@ -122,6 +124,15 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
         );
       });
   const hiddenCategoryCount = Math.max(0, allCategories.length - visibleCategories.length);
+  const unfinishedProjects = data?.unfinished_projects || data?.active_projects || [];
+  const statusCounts = UNFINISHED_PROJECT_STATUSES.reduce((acc, st) => {
+    acc[st] = unfinishedProjects.filter((p) => p.project_status === st).length;
+    return acc;
+  }, {});
+  const filteredUnfinishedProjects =
+    projectStatusFilter === 'All'
+      ? unfinishedProjects
+      : unfinishedProjects.filter((p) => p.project_status === projectStatusFilter);
 
   return (
     <div>
@@ -275,6 +286,139 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
         </div>
       )}
 
+      {/* Clean Active & Unfinished Projects Section */}
+      <div className="card panel" style={{ marginBottom: 20 }}>
+        <div className="panel-header" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h2 className="panel-title">Active Projects</h2>
+            <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+              Ongoing, pending, not started &amp; client finalization with running duration
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <select
+              className="select compact"
+              value={projectStatusFilter}
+              onChange={(e) => setProjectStatusFilter(e.target.value)}
+              aria-label="Filter active projects by status"
+            >
+              <option value="All">All Unfinished ({unfinishedProjects.length})</option>
+              {UNFINISHED_PROJECT_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st} ({statusCounts[st] || 0})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onNavigate('projects')}
+            >
+              View All <ArrowRight size={13} />
+            </button>
+          </div>
+        </div>
+
+        {filteredUnfinishedProjects.length ? (
+          <>
+            <div className="table-wrap desktop-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Client</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Running Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUnfinishedProjects.map((p) => {
+                    const meta = getProjectStatusMeta(p.project_status);
+                    const running = getProjectRunningInfo(p);
+                    const svcs = Array.isArray(p.services) ? p.services : [];
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <button
+                            type="button"
+                            className="project-link-btn"
+                            onClick={() =>
+                              onOpenProject ? onOpenProject(p.id) : onNavigate('projects')
+                            }
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                          >
+                            <FolderKanban size={14} color={meta.dot} />
+                            {p.title}
+                          </button>
+                          {svcs.length > 0 && (
+                            <div className="sub-meta">{svcs.join(' · ')}</div>
+                          )}
+                        </td>
+                        <td>{p.customer_name || '—'}</td>
+                        <td>
+                          <span className={`badge ${meta.badgeClass}`}>
+                            {p.project_status}
+                          </span>
+                        </td>
+                        <td className="nowrap" style={{ textAlign: 'right' }}>
+                          <div
+                            style={{
+                              fontWeight: 600,
+                              fontSize: 13,
+                              color: running.isLongRunning ? '#b45309' : '#0f172a',
+                            }}
+                          >
+                            {running.label}
+                          </div>
+                          <div className="sub-meta" style={{ fontSize: 11.5 }}>
+                            {running.subLabel}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards">
+              {filteredUnfinishedProjects.map((p) => {
+                const meta = getProjectStatusMeta(p.project_status);
+                const running = getProjectRunningInfo(p);
+                return (
+                  <div
+                    key={p.id}
+                    className="m-card"
+                    style={{ padding: 12, cursor: 'pointer' }}
+                    onClick={() =>
+                      onOpenProject ? onOpenProject(p.id) : onNavigate('projects')
+                    }
+                  >
+                    <div className="m-card-head">
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: '#0f172a' }}>
+                          {p.title}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
+                          {p.customer_name || '—'} · {running.label}
+                        </div>
+                      </div>
+                      <span className={`badge ${meta.badgeClass}`}>{p.project_status}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <div className="empty-state" style={{ padding: '20px 16px' }}>
+            {projectStatusFilter === 'All'
+              ? 'No active or pending projects right now.'
+              : `No projects marked "${projectStatusFilter}" right now.`}
+          </div>
+        )}
+      </div>
+
       {/* Chart + Agency Snapshot */}
       <div className="two-col">
         <div className="card panel">
@@ -417,159 +561,98 @@ export default function Dashboard({ onNavigate, onRefreshDue }) {
         </div>
       )}
 
-      {/* Active Projects + Recent Invoices */}
-      <div className="equal-two-col">
-        <div className="card panel">
-          <div className="panel-header">
-            <h2 className="panel-title">Current Active Projects</h2>
-            <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('projects')}>
-              View All <ArrowRight size={13} />
-            </button>
-          </div>
-          {data?.active_projects?.length ? (
-            <>
-              <div className="table-wrap desktop-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Project</th>
-                      <th>Client</th>
-                      <th>Stage</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.active_projects.map((p) => (
-                      <tr key={p.id}>
-                        <td style={{ fontWeight: 600 }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <FolderKanban size={14} color="#0284c7" />
-                            {p.title}
-                          </span>
-                        </td>
-                        <td>{p.customer_name}</td>
-                        <td>
-                          <span className={`badge ${STAGE_BADGE[p.stage] || 'badge-slate'}`}>
-                            {p.stage}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mobile-cards">
-                {data.active_projects.map((p) => (
-                  <div key={p.id} className="m-card" style={{ padding: 12 }}>
-                    <div className="m-card-head">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 14 }}>{p.title}</div>
-                        <div style={{ fontSize: 12.5, color: '#64748b' }}>{p.customer_name}</div>
-                      </div>
-                      <span className={`badge ${STAGE_BADGE[p.stage] || 'badge-slate'}`}>
-                        {p.stage}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="empty-state">No active projects right now.</div>
-          )}
+      {/* Recent Generated Invoices */}
+      <div className="card panel">
+        <div className="panel-header">
+          <h2 className="panel-title">Recent Generated Invoices</h2>
+          <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('projects')}>
+            Projects <ArrowRight size={13} />
+          </button>
         </div>
-
-        <div className="card panel">
-          <div className="panel-header">
-            <h2 className="panel-title">Recent Generated Invoices</h2>
-            <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('projects')}>
-              Projects <ArrowRight size={13} />
-            </button>
-          </div>
-          {data?.recent_invoices?.length ? (
-            <>
-              <div className="table-wrap desktop-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Invoice</th>
-                      <th>Client</th>
-                      <th>Amount</th>
-                      <th style={{ textAlign: 'right' }}>PDF</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.recent_invoices.map((inv) => (
-                      <tr key={inv.id}>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{inv.invoice_number}</div>
-                          <div style={{ fontSize: 12, color: '#64748b' }}>
-                            {formatDate(inv.issue_date)}
-                          </div>
-                        </td>
-                        <td>{inv.customer_name}</td>
-                        <td className="nowrap" style={{ fontWeight: 600 }}>
-                          <div>{formatCurrency(inv.total_amount)}</div>
-                          <button
-                            type="button"
-                            className={`badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}`}
-                            style={{ border: 'none', cursor: 'pointer', marginTop: 3, fontSize: 11 }}
-                            onClick={() => handleToggleInvoiceStatus(inv)}
-                            title="Click to toggle Paid / Pending"
-                          >
-                            {inv.status}
-                          </button>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleDownloadInvoice(inv.id)}
-                            title="Download Invoice PDF"
-                          >
-                            <Download size={13} /> PDF
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mobile-cards">
-                {data.recent_invoices.map((inv) => (
-                  <div key={inv.id} className="m-card" style={{ padding: 12 }}>
-                    <div className="m-card-head">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 14 }}>{inv.invoice_number}</div>
-                        <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                          {inv.customer_name} · {formatDate(inv.issue_date)}
+        {data?.recent_invoices?.length ? (
+          <>
+            <div className="table-wrap desktop-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Invoice</th>
+                    <th>Client</th>
+                    <th>Amount</th>
+                    <th style={{ textAlign: 'right' }}>PDF</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.recent_invoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{inv.invoice_number}</div>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                          {formatDate(inv.issue_date)}
                         </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      </td>
+                      <td>{inv.customer_name}</td>
+                      <td className="nowrap" style={{ fontWeight: 600 }}>
+                        <div>{formatCurrency(inv.total_amount)}</div>
                         <button
                           type="button"
                           className={`badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}`}
-                          style={{ border: 'none', cursor: 'pointer' }}
+                          style={{ border: 'none', cursor: 'pointer', marginTop: 3, fontSize: 11 }}
                           onClick={() => handleToggleInvoiceStatus(inv)}
+                          title="Click to toggle Paid / Pending"
                         >
                           {inv.status}
                         </button>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
                         <button
                           className="btn btn-secondary btn-sm"
                           onClick={() => handleDownloadInvoice(inv.id)}
+                          title="Download Invoice PDF"
                         >
-                          <Download size={13} /> {formatCurrency(inv.total_amount)}
+                          <Download size={13} /> PDF
                         </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mobile-cards">
+              {data.recent_invoices.map((inv) => (
+                <div key={inv.id} className="m-card" style={{ padding: 12 }}>
+                  <div className="m-card-head">
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{inv.invoice_number}</div>
+                      <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                        {inv.customer_name} · {formatDate(inv.issue_date)}
                       </div>
                     </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        type="button"
+                        className={`badge ${inv.status === 'Paid' ? 'badge-green' : 'badge-amber'}`}
+                        style={{ border: 'none', cursor: 'pointer' }}
+                        onClick={() => handleToggleInvoiceStatus(inv)}
+                      >
+                        {inv.status}
+                      </button>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleDownloadInvoice(inv.id)}
+                      >
+                        <Download size={13} /> {formatCurrency(inv.total_amount)}
+                      </button>
+                    </div>
                   </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="empty-state">
-              No invoices generated yet. Complete a project to generate an invoice.
+                </div>
+              ))}
             </div>
-          )}
-        </div>
+          </>
+        ) : (
+          <div className="empty-state">
+            No invoices generated yet. Complete a project to generate an invoice.
+          </div>
+        )}
       </div>
     </div>
   );

@@ -76,3 +76,98 @@ export function todayDateKey() {
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+
+function parseLocalDay(dateInput) {
+  if (!dateInput) return null;
+  const str = String(dateInput).trim();
+  const ymdMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymdMatch && !str.includes('T')) {
+    const d = new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const parsed = new Date(str);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+}
+
+export function formatElapsedDays(days) {
+  const total = Math.max(0, Math.floor(Number(days) || 0));
+  if (total === 0) return 'Today';
+  if (total === 1) return '1 day';
+  if (total < 30) return `${total} days`;
+  if (total < 365) {
+    const months = Math.floor(total / 30);
+    const rem = total % 30;
+    return `${months} mo${months > 1 ? 's' : ''}${rem > 0 ? ` ${rem}d` : ''}`;
+  }
+  const years = Math.floor(total / 365);
+  const remMonths = Math.floor((total % 365) / 30);
+  return `${years} yr${years > 1 ? 's' : ''}${remMonths > 0 ? ` ${remMonths}m` : ''}`;
+}
+
+export function getProjectRunningInfo(project) {
+  const rawDate = project?.start_date || project?.created_at;
+  const startDay = parseLocalDay(rawDate);
+  const today = parseLocalDay(todayDateKey());
+  const startLabel = project?.start_date
+    ? formatDate(project.start_date)
+    : project?.created_at
+      ? formatDate(String(project.created_at).slice(0, 10))
+      : '—';
+  const status = project?.project_status;
+
+  if (!startDay || !today) {
+    return {
+      days: 0,
+      label: status === 'Not Started' ? 'Not started yet' : 'Active',
+      subLabel: startLabel !== '—' ? `Started ${startLabel}` : 'No start date',
+      isLongRunning: false,
+    };
+  }
+
+  const diffDays = Math.round((today.getTime() - startDay.getTime()) / 86400000);
+
+  if (status === 'Completed') {
+    return {
+      days: Math.max(0, diffDays),
+      label: 'Completed',
+      subLabel: `Started ${startLabel}`,
+      isLongRunning: false,
+    };
+  }
+
+  if (status === 'Not Started') {
+    if (diffDays < 0) {
+      const ahead = Math.abs(diffDays);
+      return {
+        days: 0,
+        label: `Starts in ${ahead} day${ahead === 1 ? '' : 's'}`,
+        subLabel: `Planned ${startLabel}`,
+        isLongRunning: false,
+      };
+    }
+    return {
+      days: diffDays,
+      label: diffDays === 0 ? 'Not started yet' : `Not started (${formatElapsedDays(diffDays)})`,
+      subLabel: diffDays === 0 ? 'Added today' : `Waiting since ${startLabel}`,
+      isLongRunning: diffDays >= 14,
+    };
+  }
+
+  if (diffDays < 0) {
+    const ahead = Math.abs(diffDays);
+    return {
+      days: 0,
+      label: `Starts in ${ahead} day${ahead === 1 ? '' : 's'}`,
+      subLabel: `Planned ${startLabel}`,
+      isLongRunning: false,
+    };
+  }
+
+  return {
+    days: diffDays,
+    label: diffDays === 0 ? 'Started today' : `${formatElapsedDays(diffDays)} running`,
+    subLabel: `Started ${startLabel}`,
+    isLongRunning: diffDays >= 30,
+  };
+}

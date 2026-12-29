@@ -3,24 +3,24 @@ import { Plus, Search, FileText, Download, Eye, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import Modal from '../components/Modal';
 import ProjectDetail from './ProjectDetail';
-import { formatCurrency, formatDate, todayDateKey } from '../utils/format';
+import {
+  formatCurrency,
+  formatDate,
+  getProjectRunningInfo,
+  todayDateKey,
+} from '../utils/format';
 import { downloadInvoicePdf } from '../utils/invoicePdf';
-
-const STAGES = ['Planning', 'Design', 'Development', 'Review', 'Completed'];
-
-const STAGE_STYLE = {
-  Planning: { bg: '#f1f5f9', color: '#475569' },
-  Design: { bg: '#ede9fe', color: '#6d28d9' },
-  Development: { bg: '#e0f2fe', color: '#0369a1' },
-  Review: { bg: '#fef3c7', color: '#b45309' },
-  Completed: { bg: '#dcfce7', color: '#15803d' },
-};
+import {
+  PROJECT_STATUSES,
+  getProjectStatusMeta,
+  syncStageWithProjectStatus,
+} from '../utils/projectStatus';
 
 export default function Projects({ selectedProjectId, onSelectProject }) {
   const [projects, setProjects] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [stageFilter, setStageFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -32,6 +32,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
   const [projForm, setProjForm] = useState({
     title: '',
     customer_id: '',
+    project_status: 'Ongoing',
     stage: 'Planning',
     services: [],
     extra_services: [],
@@ -64,7 +65,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
     try {
       setPageError('');
       const [projRows, custRows, catRows] = await Promise.all([
-        api.getProjects({ stage: stageFilter, search }),
+        api.getProjects({ search }),
         api.getCustomers(),
         api.getCategories(),
       ]);
@@ -80,7 +81,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
 
   useEffect(() => {
     if (!selectedProjectId) load();
-  }, [stageFilter, search, selectedProjectId]);
+  }, [search, selectedProjectId]);
 
   const openAddProject = () => {
     setFormError('');
@@ -90,6 +91,7 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
     setProjForm({
       title: '',
       customer_id: firstCust?.id ? String(firstCust.id) : '',
+      project_status: 'Ongoing',
       stage: 'Planning',
       services: firstCust?.services || [],
       extra_services: [],
@@ -159,15 +161,25 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
     }
   };
 
-  const handleStageChange = async (projectId, nextStage) => {
+  const handleStatusChange = async (projectId, nextStatus) => {
     try {
       setPageError('');
-      const updated = await api.updateProjectStage(projectId, nextStage);
+      const updated = await api.updateProjectStatus(projectId, nextStatus);
       setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
     } catch (err) {
-      setPageError(err.message || 'Could not update stage.');
+      setPageError(err.message || 'Could not update project status.');
     }
   };
+
+  const statusTabOrder = ['Ongoing', 'Pending', 'Not Started', 'Finalize with Client', 'Completed'];
+  const statusCounts = statusTabOrder.reduce((acc, st) => {
+    acc[st] = projects.filter((p) => p.project_status === st).length;
+    return acc;
+  }, {});
+  const visibleProjects =
+    statusFilter === 'All'
+      ? projects
+      : projects.filter((p) => p.project_status === statusFilter);
 
   const deleteProject = async (p) => {
     if (!window.confirm(`Delete project "${p.title}"?`)) return;
@@ -331,29 +343,31 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
       ) : (
         <div className="card panel">
           {pageError && <div className="error-text">{pageError}</div>}
-          <div className="toolbar">
-            <div className="toolbar-group">
-              <div className="search-box">
-                <Search size={15} />
-                <input
-                  className="input"
-                  placeholder="Search projects or clients..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <select
-                className="select compact"
-                value={stageFilter}
-                onChange={(e) => setStageFilter(e.target.value)}
+
+          <div className="toolbar" style={{ marginBottom: 14 }}>
+            <div className="leads-tabs" style={{ marginBottom: 0 }}>
+              <button
+                type="button"
+                className={`leads-tab ${statusFilter === 'All' ? 'active' : ''}`}
+                onClick={() => setStatusFilter('All')}
               >
-                <option value="All">All Stages</option>
-                {STAGES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
+                <span>All</span>
+                <span className="leads-tab-count">{projects.length}</span>
+              </button>
+              {statusTabOrder.map((st) => {
+                const meta = getProjectStatusMeta(st);
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`leads-tab ${statusFilter === st ? 'active' : ''}`}
+                    onClick={() => setStatusFilter(st)}
+                  >
+                    <span>{meta.shortLabel}</span>
+                    <span className="leads-tab-count">{statusCounts[st] || 0}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <button className="btn btn-primary" onClick={openAddProject}>
@@ -361,11 +375,25 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
             </button>
           </div>
 
+          <div className="toolbar">
+            <div className="search-box">
+              <Search size={15} />
+              <input
+                className="input"
+                placeholder="Search projects or clients..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
           {loading ? (
             <div className="empty-state">Loading projects...</div>
-          ) : projects.length === 0 ? (
+          ) : visibleProjects.length === 0 ? (
             <div className="empty-state">
-              No projects found. Click &ldquo;Add Project&rdquo; or convert a lead with a project.
+              {statusFilter === 'All'
+                ? 'No projects found. Click "Add Project" or convert a lead with a project.'
+                : `No projects marked "${statusFilter}".`}
             </div>
           ) : (
             <>
@@ -376,15 +404,16 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                       <th>Project (Click to Open)</th>
                       <th>Customer</th>
                       <th>Work / Services</th>
-                      <th>Stage</th>
+                      <th>Status</th>
                       <th>Advance / Price</th>
                       <th>Invoice</th>
                       <th style={{ textAlign: 'right' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {projects.map((p) => {
-                      const stStyle = STAGE_STYLE[p.stage] || STAGE_STYLE.Planning;
+                    {visibleProjects.map((p) => {
+                      const statusMeta = getProjectStatusMeta(p.project_status);
+                      const running = getProjectRunningInfo(p);
                       const adv = Number(p.advance_amount || 0);
                       const tot = Number(p.total_amount || 0);
                       return (
@@ -397,13 +426,13 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                             >
                               {p.title}
                             </button>
-                            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                              Started {formatDate(p.start_date)}
+                            <div className="sub-meta">
+                              {running.label} · Started {formatDate(p.start_date)}
                             </div>
                           </td>
                           <td>
                             <div style={{ fontWeight: 500 }}>{p.customer_name}</div>
-                            <div style={{ fontSize: 12, color: '#64748b' }}>{p.customer_phone}</div>
+                            <div className="sub-meta">{p.customer_phone}</div>
                           </td>
                           <td>
                             {p.services?.length > 0 ? (
@@ -421,20 +450,24 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                           <td>
                             <select
                               className="select compact"
-                              value={p.stage}
-                              onChange={(e) => handleStageChange(p.id, e.target.value)}
+                              value={p.project_status}
+                              onChange={(e) => handleStatusChange(p.id, e.target.value)}
                               style={{
-                                backgroundColor: stStyle.bg,
-                                color: stStyle.color,
+                                backgroundColor: statusMeta.bg,
+                                color: statusMeta.color,
                                 fontWeight: 600,
                                 borderColor: 'transparent',
-                                minWidth: 136,
+                                minWidth: 162,
                                 height: 34,
-                                padding: '5px 30px 5px 10px',
+                                padding: '5px 28px 5px 10px',
                               }}
                             >
-                              {STAGES.map((st) => (
-                                <option key={st} value={st} style={{ background: '#fff', color: '#0f172a' }}>
+                              {PROJECT_STATUSES.map((st) => (
+                                <option
+                                  key={st}
+                                  value={st}
+                                  style={{ background: '#fff', color: '#0f172a' }}
+                                >
                                   {st}
                                 </option>
                               ))}
@@ -509,8 +542,9 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
               </div>
 
               <div className="mobile-cards">
-                {projects.map((p) => {
-                  const stStyle = STAGE_STYLE[p.stage] || STAGE_STYLE.Planning;
+                {visibleProjects.map((p) => {
+                  const statusMeta = getProjectStatusMeta(p.project_status);
+                  const running = getProjectRunningInfo(p);
                   const adv = Number(p.advance_amount || 0);
                   const tot = Number(p.total_amount || 0);
                   return (
@@ -525,24 +559,24 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                             {p.title}
                           </button>
                           <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
-                            {p.customer_name} · {formatDate(p.start_date)}
+                            {p.customer_name} · {running.label}
                           </div>
                         </div>
                         <select
                           className="select"
-                          value={p.stage}
-                          onChange={(e) => handleStageChange(p.id, e.target.value)}
+                          value={p.project_status}
+                          onChange={(e) => handleStatusChange(p.id, e.target.value)}
                           style={{
                             width: 'auto',
-                            background: stStyle.bg,
-                            color: stStyle.color,
+                            background: statusMeta.bg,
+                            color: statusMeta.color,
                             fontWeight: 600,
                             borderColor: 'transparent',
                             padding: '5px 8px',
-                            fontSize: 12.5,
+                            fontSize: 12,
                           }}
                         >
-                          {STAGES.map((st) => (
+                          {PROJECT_STATUSES.map((st) => (
                             <option key={st} value={st} style={{ background: '#fff', color: '#0f172a' }}>
                               {st}
                             </option>
@@ -660,6 +694,27 @@ export default function Projects({ selectedProjectId, onSelectProject }) {
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label className="form-label">Project Status</label>
+              <select
+                className="select"
+                value={projForm.project_status}
+                onChange={(e) => {
+                  const nextStatus = e.target.value;
+                  setProjForm({
+                    ...projForm,
+                    project_status: nextStatus,
+                    stage: syncStageWithProjectStatus(nextStatus, projForm.stage),
+                  });
+                }}
+              >
+                {PROJECT_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
                   </option>
                 ))}
               </select>

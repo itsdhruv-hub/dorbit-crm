@@ -1,7 +1,28 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Save, FileText, Download, Phone, Mail, CheckCircle2, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Save,
+  FileText,
+  Download,
+  Phone,
+  Mail,
+  CheckCircle2,
+  Trash2,
+  Clock,
+} from 'lucide-react';
 import { api } from '../api/client';
-import { formatCurrency, formatDate, todayDateKey } from '../utils/format';
+import {
+  formatCurrency,
+  formatDate,
+  getProjectRunningInfo,
+  todayDateKey,
+} from '../utils/format';
+import {
+  PROJECT_STATUSES,
+  getProjectStatusMeta,
+  syncProjectStatusWithStage,
+  syncStageWithProjectStatus,
+} from '../utils/projectStatus';
 
 const STAGES = ['Planning', 'Design', 'Development', 'Review', 'Completed'];
 
@@ -15,6 +36,7 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
 
   const [form, setForm] = useState({
     title: '',
+    project_status: 'Ongoing',
     stage: 'Planning',
     services: [],
     extra_services: [],
@@ -38,6 +60,7 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
       const extraNames = new Set(extraSvcs.map((e) => e.name));
       setForm({
         title: proj.title || '',
+        project_status: proj.project_status || 'Ongoing',
         stage: proj.stage || 'Planning',
         services: (proj.services || []).filter((s) => !extraNames.has(s)),
         extra_services: extraSvcs,
@@ -106,6 +129,7 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
       const updated = await api.updateProject(projectId, {
         title: form.title,
         customer_id: project.customer_id,
+        project_status: form.project_status,
         stage: form.stage,
         services: form.services,
         extra_services: form.extra_services,
@@ -132,6 +156,13 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
 
   if (loading) return <div className="card panel">Loading project details...</div>;
   if (!project) return <div className="error-text">{error || 'Project not found.'}</div>;
+
+  const statusMeta = getProjectStatusMeta(form.project_status);
+  const runningInfo = getProjectRunningInfo({
+    ...project,
+    project_status: form.project_status,
+    start_date: form.start_date,
+  });
 
   return (
     <div>
@@ -185,27 +216,61 @@ export default function ProjectDetail({ projectId, onBack, onOpenInvoice }) {
       <form onSubmit={handleSave} className="detail-grid">
         {/* Left: Project Work, Services & Description */}
         <div className="card panel">
-          <div className="panel-header">
+          <div className="panel-header" style={{ flexWrap: 'wrap', gap: 8 }}>
             <h2 className="panel-title">Project Work & Description</h2>
-            <span className="badge badge-blue">{form.stage}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span className={`badge ${statusMeta.badgeClass}`}>{form.project_status}</span>
+              <span className="badge badge-slate">
+                <Clock size={12} /> {runningInfo.label}
+              </span>
+            </div>
+          </div>
+
+          <div className="form-field">
+            <label className="form-label">Project Title *</label>
+            <input
+              className="input"
+              required
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+            />
           </div>
 
           <div className="form-grid" style={{ marginBottom: 14 }}>
-            <div className="form-field">
-              <label className="form-label">Project Title *</label>
-              <input
-                className="input"
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label className="form-label">Project Status</label>
+              <select
+                className="select"
+                value={form.project_status}
+                onChange={(e) => {
+                  const nextStatus = e.target.value;
+                  setForm({
+                    ...form,
+                    project_status: nextStatus,
+                    stage: syncStageWithProjectStatus(nextStatus, form.stage),
+                  });
+                }}
+              >
+                {PROJECT_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
             </div>
-            <div className="form-field">
+            <div className="form-field" style={{ marginBottom: 0 }}>
               <label className="form-label">Project Stage</label>
               <select
                 className="select"
                 value={form.stage}
-                onChange={(e) => setForm({ ...form, stage: e.target.value })}
+                onChange={(e) => {
+                  const nextStage = e.target.value;
+                  setForm({
+                    ...form,
+                    stage: nextStage,
+                    project_status: syncProjectStatusWithStage(nextStage, form.project_status),
+                  });
+                }}
               >
                 {STAGES.map((st) => (
                   <option key={st} value={st}>
