@@ -23,7 +23,7 @@ const MCP_TOOLS = [
   {
     name: 'save_muse_leads',
     description:
-      'Save one or more verified client leads (with phone and/or email and requested service such as Website, Logo Design, E-Commerce Website, or CRM / ERP System) into Techno Dorbit CRM Muse AI Leads tab.',
+      'Save ONLY Priority A verified active buyer leads (business owners/startups in Vadodara or Ahmedabad who publicly posted that they want to hire/build a Website, Logo Design, E-Commerce Website, or CRM / ERP System) into Techno Dorbit CRM Muse AI Leads tab. Priority B cold prospects are rejected.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -61,7 +61,8 @@ const MCP_TOOLS = [
               },
               notes: {
                 type: 'string',
-                description: 'Specific buying signal, post summary, and background check details',
+                description:
+                  'Priority A active buyer proof: exact post quote/summary, post date, and 2-source background check (never Priority B)',
               },
               source_url: {
                 type: 'string',

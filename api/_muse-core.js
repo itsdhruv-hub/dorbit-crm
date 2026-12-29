@@ -299,8 +299,17 @@ function validateVerifiedMuseLead(item) {
   if (!isValidSourceUrl(item.sourceUrl)) {
     return 'Missing valid public source_url where contact was verified';
   }
-  if (cleanStr(item.note).length < 15) {
-    return 'Include specific background verification proof and buying signal in notes';
+  const noteStr = cleanStr(item.note);
+  const noteLower = noteStr.toLowerCase();
+  if (noteStr.length < 15) {
+    return 'Include specific background verification proof and active buyer post details in notes';
+  }
+  if (
+    noteLower.includes('priority b') ||
+    noteLower.includes('not intent-verified') ||
+    noteLower.includes('not intent verified')
+  ) {
+    return 'Rejected: Priority B / non-intent-verified leads are disabled; only Priority A active buyers are allowed';
   }
   return null;
 }

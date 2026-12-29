@@ -1173,7 +1173,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                 }}
               >
                 <div className="jd-biz-title" style={{ margin: 0 }}>
-                  3. Daily Vadodara &amp; Ahmedabad Quality Leads Prompt
+                  3. Daily Vadodara &amp; Ahmedabad Priority A Prompt (Mon–Sat)
                 </div>
                 <button
                   type="button"

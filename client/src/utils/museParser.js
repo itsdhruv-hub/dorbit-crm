@@ -15,22 +15,23 @@ export const MUSE_CONNECTOR_SETUP_PROMPT = `Create a Custom Connector for a new 
 - URL: https://dorbit-crm.vercel.app/api/muse-mcp
 - Auth: Bearer API Key`;
 
-export const MUSE_PROMPT_TEMPLATE = `Update my Daily CRM lead finder to run **Monday to Saturday at 10:00 AM IST** (SKIP Sundays — no leads needed on Sunday) — strictly ONLY for **Vadodara** and **Ahmedabad** (do NOT include Surat, Rajkot, or any other city).
+export const MUSE_PROMPT_TEMPLATE = `Update my Daily CRM lead finder to run **Monday to Saturday at 10:00 AM IST** (SKIP Sundays) — strictly **Priority A ONLY** and strictly ONLY for **Vadodara** and **Ahmedabad** (do NOT include Surat, Rajkot, or any other city).
 
-Strict Quality-First Rule: NEVER pad with weak leads. Save only 2 to 6 ultra-qualified, verified leads per day (if fewer pass today, save only those that genuinely pass).
+Strict Priority A Only Rule:
+- Do NOT search or save Priority B cold prospects or businesses that haven't actively asked for a service.
+- Save ONLY genuine **Priority A active buyers** — real business owners, founders, or companies in Vadodara or Ahmedabad who publicly posted/asked within the last 21 days that they WANT to build/hire for: Website, Logo Design, E-Commerce Website, or CRM / ERP System.
+- Quality over quantity: if 0 or 1 genuine Priority A buyer passes today, report honestly — NEVER pad with Priority B or weak leads.
 
-1. First call list_muse_leads on Techno Dorbit CRM so you skip any business we already saved.
-2. Search in this strict priority order for customers genuinely wanting Website, Logo Design, E-Commerce Website, or CRM / ERP System:
-   - Priority A (Highest Intent — Active Buyers): Recent public posts (< 21 days) on Threads, LinkedIn, X, Facebook, or Reddit (r/ahmedabad, r/vadodara) where a real business owner in Vadodara or Ahmedabad is actively asking to hire for Website, Logo Design, E-Commerce, or CRM/ERP.
-   - Priority B (Urgent Proven Need Only): Active Vadodara or Ahmedabad businesses where they ALREADY tried to build online or have undeniable urgency (for example: website/domain is 404, parked, expired, or stuck on "Coming soon"; actively running ads/promos linking to a broken site or WhatsApp-only; or high-volume brand with 500+ comments/inquiries managing orders manually on DM/WhatsApp). Skip ordinary businesses with working sites.
+1. First call list_muse_leads on Techno Dorbit CRM so you skip anyone already saved.
+2. Search public posts across Threads (threads.net / threads.com), LinkedIn, X (Twitter), Facebook public posts/groups, Instagram, and Reddit (r/ahmedabad, r/vadodara).
 3. Strict 6-Point Verification Checklist (ALL 6 must pass before saving):
-   - City Check: Strictly Vadodara or Ahmedabad ONLY.
-   - Buyer Check: Confirm they are a real business owner/startup (SKIP all agencies, freelancers, students, bots, and self-promo posts).
-   - Background Check: Verify across 2+ public sources (Threads/Instagram + Google Business / website / IndiaMART / LinkedIn) that the business is real, active, and recent.
-   - Contact Check: Real, publicly listed 10-digit Indian phone/WhatsApp number (prefer mobile/WhatsApp so we can call directly; only use verified business email if phone isn't public — never guess or use dummy numbers).
-   - Source Check: Exact public post or business URL in source_url.
-   - Proof in Notes: Label clearly as [Priority A: Active Buyer Post] or [Priority B: Urgent Gap], plus the exact 2-source background proof and service wanted.
-4. Save verified leads directly using save_muse_leads on Techno Dorbit CRM, and clearly state in your summary which leads are Priority A vs Priority B.`;
+   - Strictly Vadodara or Ahmedabad ONLY.
+   - Active Buyer Intent: The poster must explicitly be looking to hire/build one of our services (SKIP all agencies, freelancers, students, bots, and "I make websites" self-promo posts).
+   - Background Check: Cross-check the poster's Threads/LinkedIn/Instagram profile, website, or Google Business listing to prove they run a real, active business or startup.
+   - Direct Contact: Pull their real public 10-digit Indian phone/WhatsApp number (or verified business email if phone isn't public — never guess or use dummy numbers).
+   - Exact Source: Put the exact Threads/LinkedIn/X/Reddit post URL in source_url.
+   - Notes Format: Start with "[Priority A: Active Buyer Post]" followed by what they posted, post date, and 2-source background verification proof.
+4. Save only Priority A verified leads using save_muse_leads on Techno Dorbit CRM.`;
 
 export const MUSE_THREADS_BUYER_PROMPT = `Search public posts from the last 14 days on Threads (threads.net / threads.com), LinkedIn, X (Twitter), and local communities ONLY for **Vadodara** and **Ahmedabad** (do NOT search Surat, Rajkot, or other cities) for real business owners actively posting that they WANT to hire someone for:
 - Website / Website Redesign
