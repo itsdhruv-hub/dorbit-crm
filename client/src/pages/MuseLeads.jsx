@@ -14,6 +14,8 @@ import {
   Check,
   ExternalLink,
   CheckCircle2,
+  Eye,
+  MapPin,
 } from 'lucide-react';
 import {
   api,
@@ -45,14 +47,49 @@ const SERVICE_BADGE = {
   Other: 'badge-slate',
 };
 
+const KNOWN_CITIES = ['Vadodara', 'Ahmedabad', 'Surat', 'Rajkot', 'Mumbai', 'Pune', 'Delhi'];
+
+function extractCityBucket(cityArea) {
+  const raw = String(cityArea || '').trim();
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
+  const known = KNOWN_CITIES.find((c) => lower.includes(c.toLowerCase()));
+  if (known) return known;
+  const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return parts[parts.length - 1] || raw;
+}
+
+function parseMuseNoteDisplay(rawNote) {
+  const text = String(rawNote || '').trim();
+  let priority = null;
+  if (/priority\s*a/i.test(text.slice(0, 60))) {
+    priority = { label: 'Priority A', badgeClass: 'badge-green' };
+  } else if (/priority\s*b/i.test(text.slice(0, 60))) {
+    priority = { label: 'Priority B', badgeClass: 'badge-amber' };
+  }
+
+  let summary = text
+    .replace(/^\[?Priority\s*[AB][^.\]]*\]?[.\s:-]*/i, '')
+    .replace(/^Checked\s+\d{4}-\d{2}-\d{2}\.?\s*/i, '')
+    .replace(/^Urgent\s+prospect,\s*not\s+intent-verified\.?\s*/i, '')
+    .replace(/^Checked\s+\d{4}-\d{2}-\d{2}\.?\s*/i, '')
+    .trim();
+
+  return { priority, summary: summary || text };
+}
+
 export default function MuseLeads({ onNavigate, onRefreshCounts }) {
   const [leads, setLeads] = useState([]);
   const [serviceFilter, setServiceFilter] = useState('All');
+  const [cityFilter, setCityFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pageError, setPageError] = useState('');
   const [flashMsg, setFlashMsg] = useState('');
+
+  // Full Proof / Verification Details modal
+  const [detailLead, setDetailLead] = useState(null);
 
   // Import / Add / Edit modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -94,6 +131,20 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
   }, [serviceFilter, search]);
 
   const parsedPreview = useMemo(() => parseMuseImportText(pasteText), [pasteText]);
+
+  const cityCounts = useMemo(() => {
+    const map = new Map();
+    for (const l of leads) {
+      const city = extractCityBucket(l.city_area);
+      if (city) map.set(city, (map.get(city) || 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [leads]);
+
+  const visibleLeads = useMemo(() => {
+    if (cityFilter === 'All') return leads;
+    return leads.filter((l) => extractCityBucket(l.city_area) === cityFilter);
+  }, [leads, cityFilter]);
 
   const showFlash = (msg) => {
     setFlashMsg(msg);
@@ -249,7 +300,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
       )}
 
       <div className="card panel">
-        <div className="toolbar">
+        <div className="toolbar" style={{ marginBottom: 14 }}>
           <div className="toolbar-group">
             <div className="search-box">
               <Search size={15} />
@@ -260,6 +311,18 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+            <select
+              className="select compact"
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+            >
+              <option value="All">All Cities ({leads.length})</option>
+              {cityCounts.map(([city, count]) => (
+                <option key={city} value={city}>
+                  {city} ({count})
+                </option>
+              ))}
+            </select>
             <select
               className="select compact"
               value={serviceFilter}
@@ -293,10 +356,10 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
 
         {loading ? (
           <div className="empty-state">Loading Muse AI leads...</div>
-        ) : leads.length === 0 ? (
+        ) : visibleLeads.length === 0 ? (
           <div className="empty-state">
             <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
-              No Muse AI leads yet
+              {leads.length === 0 ? 'No Muse AI leads yet' : `No leads found in ${cityFilter}`}
             </div>
             <div style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>
               Paste leads found by Muse AI on your iPhone, or connect the Muse webhook to receive
@@ -322,53 +385,51 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                 <thead>
                   <tr>
                     <th>Client / Business</th>
-                    <th>Service Wanted</th>
-                    <th>Verified Contact</th>
-                    <th>Requirement / Source</th>
+                    <th>Service</th>
+                    <th>Contact</th>
+                    <th>Verification Summary</th>
                     <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {leads.map((lead) => {
+                  {visibleLeads.map((lead) => {
                     const ver = getVerificationMeta(lead);
                     const waUrl = whatsAppUrlFor(lead);
                     const svc = lead.service_wanted || 'Website';
+                    const { priority, summary } = parseMuseNoteDisplay(lead.note);
+                    const showSeparateCompany =
+                      lead.company_name &&
+                      lead.company_name.trim().toLowerCase() !==
+                        String(lead.name || '').trim().toLowerCase();
                     return (
                       <tr key={lead.id}>
-                        <td>
-                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{lead.name}</div>
-                          {(lead.company_name || lead.city_area) && (
-                            <div className="sub-meta">
-                              {[
-                                lead.company_name && lead.company_name !== lead.name
-                                  ? lead.company_name
-                                  : '',
-                                lead.city_area,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </div>
-                          )}
-                          <div className="sub-meta" style={{ color: '#94a3b8', fontSize: 11.5 }}>
-                            Added {formatDate(lead.created_at?.slice(0, 10))}
+                        <td style={{ minWidth: 200 }}>
+                          <button
+                            type="button"
+                            className="project-link-btn"
+                            onClick={() => setDetailLead(lead)}
+                            title="View full verification details"
+                          >
+                            {lead.name}
+                          </button>
+                          <div className="sub-meta">
+                            {[
+                              showSeparateCompany ? lead.company_name : '',
+                              lead.city_area,
+                              `Added ${formatDate(lead.created_at?.slice(0, 10))}`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </div>
                         </td>
-                        <td>
+                        <td className="nowrap">
                           <span className={`badge ${SERVICE_BADGE[svc] || 'badge-blue'}`}>
                             {svc}
                           </span>
                         </td>
-                        <td>
-                          <div style={{ marginBottom: 4 }}>
-                            <span
-                              className={`badge ${ver.badgeClass}`}
-                              style={{ fontSize: 11, padding: '2px 7px' }}
-                            >
-                              {ver.label}
-                            </span>
-                          </div>
+                        <td className="nowrap">
                           {lead.phone && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <a href={`tel:${lead.phone}`} className="phone-link">
                                 <Phone size={12} /> {lead.phone}
                               </a>
@@ -387,44 +448,82 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                             </div>
                           )}
                           {lead.email && (
-                            <div style={{ marginTop: 2 }}>
+                            <div className="sub-meta" style={{ marginTop: lead.phone ? 2 : 0 }}>
                               <a
                                 href={`mailto:${lead.email}`}
                                 style={{
-                                  fontSize: 12.5,
                                   color: '#475569',
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: 5,
+                                  gap: 4,
                                   textDecoration: 'none',
                                 }}
                               >
-                                <Mail size={12} /> {lead.email}
+                                <Mail size={11} /> {lead.email}
                               </a>
                             </div>
                           )}
+                          {!lead.phone && !lead.email && (
+                            <span className={`badge ${ver.badgeClass}`}>{ver.label}</span>
+                          )}
                         </td>
-                        <td style={{ maxWidth: 280 }}>
-                          <div style={{ fontSize: 13, color: '#334155' }}>
-                            {lead.note || '—'}
+                        <td style={{ maxWidth: 340, minWidth: 220 }}>
+                          <div
+                            className="line-clamp-2"
+                            style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.45 }}
+                          >
+                            {summary || '—'}
                           </div>
-                          {lead.source_url && (
-                            <a
-                              href={lead.source_url}
-                              target="_blank"
-                              rel="noreferrer"
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 10,
+                              marginTop: 4,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            {priority && (
+                              <span
+                                className={`badge ${priority.badgeClass}`}
+                                style={{ fontSize: 10.5, padding: '1px 6px' }}
+                              >
+                                {priority.label}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDetailLead(lead)}
                               style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
                                 fontSize: 12,
+                                fontWeight: 600,
                                 color: '#0284c7',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                marginTop: 3,
+                                cursor: 'pointer',
                               }}
                             >
-                              <ExternalLink size={11} /> Verified Source
-                            </a>
-                          )}
+                              Full proof
+                            </button>
+                            {lead.source_url && (
+                              <a
+                                href={lead.source_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{
+                                  fontSize: 12,
+                                  color: '#64748b',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  textDecoration: 'none',
+                                }}
+                              >
+                                <ExternalLink size={11} /> Source
+                              </a>
+                            )}
+                          </div>
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <div className="table-actions">
@@ -435,6 +534,14 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                               title="Move into main Leads tab for follow-ups & deal conversion"
                             >
                               Move to Leads <ArrowRight size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setDetailLead(lead)}
+                              title="View full background proof & contact options"
+                            >
+                              <Eye size={13} />
                             </button>
                             <button
                               type="button"
@@ -462,18 +569,26 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
             </div>
 
             <div className="mobile-cards">
-              {leads.map((lead) => {
+              {visibleLeads.map((lead) => {
                 const ver = getVerificationMeta(lead);
                 const waUrl = whatsAppUrlFor(lead);
                 const svc = lead.service_wanted || 'Website';
+                const { priority, summary } = parseMuseNoteDisplay(lead.note);
                 return (
                   <div key={lead.id} className="m-card">
                     <div className="m-card-head">
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 15 }}>{lead.name}</div>
-                        {(lead.company_name || lead.city_area) && (
+                        <button
+                          type="button"
+                          className="project-link-btn"
+                          style={{ fontSize: 15 }}
+                          onClick={() => setDetailLead(lead)}
+                        >
+                          {lead.name}
+                        </button>
+                        {lead.city_area && (
                           <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
-                            {[lead.company_name, lead.city_area].filter(Boolean).join(' · ')}
+                            {lead.city_area}
                           </div>
                         )}
                       </div>
@@ -481,6 +596,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                     </div>
 
                     <div className="m-card-meta">
+                      {priority && <span className={`badge ${priority.badgeClass}`}>{priority.label}</span>}
                       <span className={`badge ${ver.badgeClass}`}>{ver.label}</span>
                       {lead.phone && (
                         <a href={`tel:${lead.phone}`} className="phone-link">
@@ -490,9 +606,12 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                       {lead.email && (
                         <span style={{ fontSize: 12.5, color: '#475569' }}>{lead.email}</span>
                       )}
-                      {lead.note && (
-                        <div style={{ fontSize: 12.5, color: '#475569', width: '100%' }}>
-                          {lead.note}
+                      {summary && (
+                        <div
+                          className="line-clamp-2"
+                          style={{ fontSize: 12.5, color: '#475569', width: '100%' }}
+                        >
+                          {summary}
                         </div>
                       )}
                     </div>
@@ -505,6 +624,13 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                       >
                         Move to Leads <ArrowRight size={13} />
                       </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setDetailLead(lead)}
+                      >
+                        <Eye size={13} /> Proof
+                      </button>
                       {waUrl && (
                         <a
                           href={waUrl}
@@ -512,7 +638,7 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
                           rel="noreferrer"
                           className="btn btn-whatsapp btn-sm"
                         >
-                          <MessageCircle size={13} /> WhatsApp
+                          <MessageCircle size={13} />
                         </a>
                       )}
                       <button
@@ -538,6 +664,113 @@ export default function MuseLeads({ onNavigate, onRefreshCounts }) {
           </>
         )}
       </div>
+
+      {/* Full Verification & Contact Details Modal */}
+      {detailLead && (() => {
+        const ver = getVerificationMeta(detailLead);
+        const waUrl = whatsAppUrlFor(detailLead);
+        const svc = detailLead.service_wanted || 'Website';
+        const { priority } = parseMuseNoteDisplay(detailLead.note);
+        return (
+          <Modal
+            wide
+            title={detailLead.name}
+            onClose={() => setDetailLead(null)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    const target = detailLead;
+                    setDetailLead(null);
+                    openEditModal(target);
+                  }}
+                >
+                  <Edit3 size={14} /> Edit
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setDetailLead(null)}>
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    const target = detailLead;
+                    setDetailLead(null);
+                    await handlePromote(target);
+                  }}
+                >
+                  Move to Leads <ArrowRight size={14} />
+                </button>
+              </>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span className={`badge ${SERVICE_BADGE[svc] || 'badge-blue'}`}>{svc}</span>
+                {priority && <span className={`badge ${priority.badgeClass}`}>{priority.label}</span>}
+                <span className={`badge ${ver.badgeClass}`}>{ver.label}</span>
+                {detailLead.city_area && (
+                  <span className="badge badge-slate">
+                    <MapPin size={12} /> {detailLead.city_area}
+                  </span>
+                )}
+              </div>
+
+              <div className="jd-biz-card" style={{ marginBottom: 0 }}>
+                <div className="jd-biz-title">Verified Contact &amp; Source</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {detailLead.phone && (
+                    <a href={`tel:${detailLead.phone}`} className="btn btn-secondary btn-sm">
+                      <Phone size={13} /> {detailLead.phone}
+                    </a>
+                  )}
+                  {waUrl && (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-whatsapp btn-sm"
+                    >
+                      <MessageCircle size={13} /> WhatsApp
+                    </a>
+                  )}
+                  {detailLead.email && (
+                    <a href={`mailto:${detailLead.email}`} className="btn btn-secondary btn-sm">
+                      <Mail size={13} /> {detailLead.email}
+                    </a>
+                  )}
+                  {detailLead.source_url && (
+                    <a
+                      href={detailLead.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <ExternalLink size={13} /> Open Verified Source
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div className="jd-biz-card" style={{ marginBottom: 0 }}>
+                <div className="jd-biz-title">Background Check &amp; Buying Signal</div>
+                <div
+                  style={{
+                    fontSize: 13.5,
+                    color: '#1e293b',
+                    lineHeight: 1.6,
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  {detailLead.note || 'No detailed notes recorded.'}
+                </div>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* Import / Add / Edit Muse AI Lead Modal */}
       {modalOpen && (
